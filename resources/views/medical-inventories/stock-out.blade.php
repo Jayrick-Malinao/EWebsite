@@ -181,25 +181,6 @@
                     </div>
 
                     <div>
-                        <label for="method" class="block text-sm font-semibold text-slate-800">
-                            Method <span class="text-red-600">*</span>
-                        </label>
-                        <input
-                            id="method"
-                            name="method"
-                            type="text"
-                            value="{{ old('method') }}"
-                            maxlength="100"
-                            required
-                            placeholder="How the medicine is handed over"
-                            class="mt-2 block w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm shadow-sm outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"
-                        >
-                        @error('method')
-                            <p class="mt-1 text-sm text-red-700">{{ $message }}</p>
-                        @enderror
-                    </div>
-
-                    <div>
                         <label for="quantity" class="block text-sm font-semibold text-slate-800">
                             Quantity <span class="text-red-600">*</span>
                         </label>
@@ -275,6 +256,32 @@
                 <p class="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
                     No unexpired medicine with available stock can be released.
                 </p>
+            @endif
+
+            @if ($expiredInventories->isNotEmpty())
+                <section class="mt-6 overflow-hidden rounded-2xl border border-red-200 bg-white shadow-sm" aria-labelledby="expired-stock-heading">
+                    <div class="border-b border-red-100 bg-red-50 px-5 py-4">
+                        <h2 id="expired-stock-heading" class="text-base font-bold text-red-900">Expired stock</h2>
+                        <p class="mt-1 text-sm text-red-800">These items are not available for release.</p>
+                    </div>
+                    <ul class="divide-y divide-slate-200">
+                        @foreach ($expiredInventories as $inventory)
+                            @php
+                                $daysExpired = abs((int) $today->diffInDays($inventory->expiry_date->copy()->startOfDay(), false));
+                            @endphp
+                            <li class="flex flex-col gap-2 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                                <div>
+                                    <h3 class="font-semibold text-slate-900">{{ $inventory->medicine_name }}</h3>
+                                    <p class="mt-1 text-sm text-slate-600">
+                                        Expiry date: {{ $inventory->expiry_date->format('M d, Y') }}
+                                        <span class="text-red-700">· {{ $daysExpired === 0 ? 'Expired today' : 'Expired '.$daysExpired.' '.($daysExpired === 1 ? 'day' : 'days').' ago' }}</span>
+                                    </p>
+                                </div>
+                                <p class="text-sm font-semibold text-slate-700">{{ number_format($inventory->quantity) }} units</p>
+                            </li>
+                        @endforeach
+                    </ul>
+                </section>
             @endif
         </div>
     </main>

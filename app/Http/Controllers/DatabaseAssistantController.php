@@ -706,9 +706,9 @@ class DatabaseAssistantController extends Controller
         $query = MedicalInventory::query();
 
         if ($expired) {
-            $query->whereDate('expiry_date', '<', $today);
+            $query->whereDate('expiry_date', '<=', $today);
         } else {
-            $query->whereDate('expiry_date', '>=', $today)
+            $query->whereDate('expiry_date', '>', $today)
                 ->whereDate(
                     'expiry_date',
                     '<=',

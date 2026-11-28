@@ -211,12 +211,12 @@ class AnalyticsController extends Controller
 
         $expiredInventory = MedicalInventory::query()
             ->whereNotNull('expiry_date')
-            ->whereDate('expiry_date', '<', now()->toDateString())
+            ->whereDate('expiry_date', '<=', now()->toDateString())
             ->count();
 
         $expiringSoonInventory = MedicalInventory::query()
             ->whereNotNull('expiry_date')
-            ->whereDate('expiry_date', '>=', now()->toDateString())
+            ->whereDate('expiry_date', '>', now()->toDateString())
             ->whereDate(
                 'expiry_date',
                 '<=',

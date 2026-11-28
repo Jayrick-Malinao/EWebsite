@@ -181,6 +181,11 @@ class DatabaseAssistantTest extends TestCase
             'expiry_date' => Carbon::today()->addDays(45),
             'quantity' => 8,
         ]);
+        MedicalInventory::create([
+            'medicine_name' => 'Amoxicillin Today',
+            'expiry_date' => Carbon::today(),
+            'quantity' => 4,
+        ]);
 
         Http::fake();
 
@@ -196,6 +201,11 @@ class DatabaseAssistantTest extends TestCase
         $inventory->assertOk();
         $this->assertStringContainsString('Amoxicillin Soon', $inventory->json('reply'));
         $this->assertStringNotContainsString('Amoxicillin Later', $inventory->json('reply'));
+        $this->assertStringNotContainsString('Amoxicillin Today', $inventory->json('reply'));
+
+        $expired = $this->chat($healthWorker, 'Which medical inventory items are expired?');
+        $expired->assertOk();
+        $this->assertStringContainsString('Amoxicillin Today', $expired->json('reply'));
 
         Http::assertNothingSent();
     }

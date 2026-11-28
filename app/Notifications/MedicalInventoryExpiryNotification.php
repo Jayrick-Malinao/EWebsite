@@ -68,7 +68,7 @@ class MedicalInventoryExpiryNotification extends Notification
 
             '7_days' => "{$medicineName} will expire within 7 days ({$expiryDate}).",
 
-            'expiry' => "WARNING: {$medicineName} expires today ({$expiryDate}). Check its usability before dispensing.",
+            'expiry' => "WARNING: {$medicineName} expires today ({$expiryDate}). Do not dispense it; check and remove it from usable stock according to health center procedures.",
 
             'expired' => "URGENT: {$medicineName} expired on {$expiryDate}. Do not dispense it; check and remove it from usable stock according to health center procedures.",
 

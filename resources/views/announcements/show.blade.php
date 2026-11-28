@@ -164,27 +164,6 @@
                 </span>
             <div>
                 <h2 id="sms-information" class="text-lg font-bold text-[#164238]">SMS delivery information</h2>
-                @if ($smsDeliveries->isEmpty())
-                    <p class="mt-2 text-sm leading-6 text-[#385C52]">No SMS messages have been prepared for this announcement.</p>
-                @else
-                    <p class="mt-2 text-sm leading-6 text-[#385C52]">
-                        UniSMS reports {{ $providerSentSmsCount }} message{{ $providerSentSmsCount === 1 ? '' : 's' }} sent;
-                        {{ $deliveredSmsCount }} confirmed delivered out of {{ $smsDeliveries->count() }} total.
-                        @if ($providerSentSmsCount > 0)
-                            Handset delivery is not confirmed for messages reported as sent.
-                        @endif
-                        @if ($pendingSmsCount > 0)
-                            Handset delivery may still be unconfirmed.
-                        @endif
-                    </p>
-                    @if ($preparedSmsCount + $pendingSmsCount + $retryingSmsCount + $failedSmsCount + $unknownSmsCount > 0)
-                        <p class="mt-1 text-sm leading-6 text-[#6D817A]">
-                            Prepared: {{ $preparedSmsCount }} &middot; Pending: {{ $pendingSmsCount }} &middot;
-                            Retrying: {{ $retryingSmsCount }} &middot; Failed: {{ $failedSmsCount }} &middot;
-                            Unknown: {{ $unknownSmsCount }}.
-                        </p>
-                    @endif
-                @endif
             </div>
 
             </div>

@@ -603,6 +603,61 @@
             gap: 17px;
         }
 
+        .services-carousel {
+            container-type: inline-size;
+        }
+
+        .services-carousel:not(.is-scrolling) .services-track {
+            width: min(1160px, calc(100% - 44px));
+            margin-inline: auto;
+        }
+
+        .services-carousel.is-scrolling {
+            overflow: hidden;
+            padding: 8px 0;
+        }
+
+        .services-carousel.is-scrolling .services-track {
+            display: flex;
+            width: max-content;
+            animation: services-scroll 80s linear infinite;
+        }
+
+        .services-carousel.is-scrolling .services-grid {
+            display: flex;
+            flex: none;
+            gap: 17px;
+            padding-right: 17px;
+        }
+
+        .services-carousel.is-scrolling .service-card {
+            flex: 0 0 calc((100cqw - 51px) / 4);
+        }
+
+        .services-grid[hidden] { display: none; }
+
+        .services-carousel .service-card[data-reveal] {
+            opacity: 1;
+            transform: none;
+        }
+
+        @keyframes services-scroll {
+            from { transform: translateX(-50%); }
+            to { transform: translateX(0); }
+        }
+
+        @container (max-width: 800px) {
+            .services-carousel.is-scrolling .service-card {
+                flex-basis: calc((100cqw - 17px) / 2);
+            }
+        }
+
+        @container (max-width: 420px) {
+            .services-carousel.is-scrolling .service-card {
+                flex-basis: 100cqw;
+            }
+        }
+
         .service-card {
             min-width: 0;
             padding: 24px 20px 25px;
@@ -1666,7 +1721,10 @@
                         Relevant records and administrative functions are organized into dedicated modules to support the health center's workflow.
                     </p>
                 </div>
+            </div>
 
+                <div class="services-carousel" data-services-carousel>
+                <div class="services-track">
                 <div class="services-grid">
                     <article class="service-card" data-reveal data-delay="1">
                         <div class="service-icon">
@@ -1752,7 +1810,8 @@
                         <p>Review recorded system activity to support accountability.</p>
                     </article>
                 </div>
-            </div>
+                </div>
+                </div>
         </section>
 
         <!-- DARK MISSION CALLOUT -->
@@ -2213,6 +2272,32 @@
 
     <script>
         document.addEventListener('DOMContentLoaded', function () {
+
+            const servicesCarousel = document.querySelector('[data-services-carousel]');
+            if (servicesCarousel) {
+                const track = servicesCarousel.querySelector('.services-track');
+                const original = servicesCarousel.querySelector('.services-grid');
+                const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+                original.querySelectorAll('[data-reveal]').forEach(card => {
+                    card.removeAttribute('data-reveal');
+                    card.removeAttribute('data-delay');
+                });
+
+                const duplicate = original.cloneNode(true);
+                duplicate.setAttribute('aria-hidden', 'true');
+                duplicate.setAttribute('inert', '');
+                duplicate.hidden = true;
+                track.appendChild(duplicate);
+
+                const updateMotion = () => {
+                    duplicate.hidden = motionPreference.matches;
+                    servicesCarousel.classList.toggle('is-scrolling', !motionPreference.matches);
+                };
+
+                motionPreference.addEventListener('change', updateMotion);
+                updateMotion();
+            }
 
             const analyticsCarousel = document.querySelector('[data-analytics-carousel]');
             if (analyticsCarousel) {

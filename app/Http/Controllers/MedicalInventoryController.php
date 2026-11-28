@@ -7,6 +7,7 @@ use App\Models\Resident;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
@@ -19,13 +20,14 @@ class MedicalInventoryController extends Controller
     {
         $today = now(config('app.timezone'))->startOfDay();
         $medicalInventories = MedicalInventory::query()
+            ->where('quantity', '>', 0)
             ->orderBy('expiry_date')
             ->orderBy('medicine_name')
             ->get();
         $expiredInventories = $medicalInventories
-            ->filter(fn (MedicalInventory $inventory): bool => $inventory->expiry_date->lt($today));
+            ->filter(fn (MedicalInventory $inventory): bool => $inventory->expiry_date->lte($today));
         $unexpiredInventories = $medicalInventories
-            ->reject(fn (MedicalInventory $inventory): bool => $inventory->expiry_date->lt($today));
+            ->reject(fn (MedicalInventory $inventory): bool => $inventory->expiry_date->lte($today));
         $expiredQuantity = $expiredInventories->sum('quantity');
         $unexpiredQuantity = $unexpiredInventories->sum('quantity');
         $totalQuantity = $expiredQuantity + $unexpiredQuantity;
@@ -157,7 +159,27 @@ class MedicalInventoryController extends Controller
      */
     public function destroy(MedicalInventory $medicalInventory): RedirectResponse
     {
-        $medicalInventory->delete();
+        $deleted = DB::transaction(function () use ($medicalInventory): bool {
+            $inventory = MedicalInventory::query()
+                ->lockForUpdate()
+                ->findOrFail($medicalInventory->getKey());
+
+            if ($inventory->transactions()->exists()) {
+                if ($inventory->expiry_date->gt(now(config('app.timezone'))->startOfDay())) {
+                    return false;
+                }
+
+                return (bool) $inventory->delete();
+            }
+
+            return (bool) $inventory->forceDelete();
+        });
+
+        if (! $deleted) {
+            return redirect()
+                ->route('medical-inventories.index')
+                ->with('error', 'This inventory item cannot be deleted because it has stock-out transaction history. Update the inventory record instead to preserve its history.');
+        }
 
         return redirect()
             ->route('medical-inventories.index')
@@ -166,12 +188,18 @@ class MedicalInventoryController extends Controller
 
     public function stockOut(): View
     {
-        $today = now(config('app.timezone'))->toDateString();
+        $today = now(config('app.timezone'))->startOfDay();
         $medicalInventories = MedicalInventory::query()
             ->where('quantity', '>', 0)
-            ->whereDate('expiry_date', '>=', $today)
+            ->whereDate('expiry_date', '>', $today->toDateString())
             ->orderBy('medicine_name')
             ->orderBy('expiry_date')
+            ->get();
+        $expiredInventories = MedicalInventory::query()
+            ->where('quantity', '>', 0)
+            ->whereDate('expiry_date', '<=', $today->toDateString())
+            ->orderBy('expiry_date')
+            ->orderBy('medicine_name')
             ->get();
         $residents = Resident::query()
             ->orderBy('first_name')
@@ -180,18 +208,19 @@ class MedicalInventoryController extends Controller
 
         return view('medical-inventories.stock-out', [
             'medicalInventories' => $medicalInventories,
+            'expiredInventories' => $expiredInventories,
             'residents' => $residents,
             'releasedBy' => auth()->user(),
             'releasedAt' => now(config('app.timezone')),
+            'today' => $today,
         ]);
     }
 
     public function storeStockOut(Request $request): RedirectResponse
     {
         $validated = $request->validate([
-            'medical_inventory_id' => ['required', 'integer', 'exists:medical_inventories,id'],
+            'medical_inventory_id' => ['required', 'integer', Rule::exists('medical_inventories', 'id')->withoutTrashed()],
             'resident_id' => ['required', 'integer', 'exists:residents,id'],
-            'method' => ['required', 'string', 'max:100'],
             'purpose' => ['required', 'string', 'max:1000'],
             'quantity' => ['required', 'integer', 'min:1'],
             'confirmation' => ['accepted'],
@@ -208,7 +237,7 @@ class MedicalInventoryController extends Controller
                 ->findOrFail($validated['medical_inventory_id']);
             $today = now(config('app.timezone'))->startOfDay();
 
-            if ($inventory->expiry_date->lt($today)) {
+            if ($inventory->expiry_date->lte($today)) {
                 throw ValidationException::withMessages([
                     'medical_inventory_id' => 'Expired medicine cannot be released.',
                 ]);
@@ -224,7 +253,7 @@ class MedicalInventoryController extends Controller
             $inventory->transactions()->create([
                 'resident_id' => $validated['resident_id'],
                 'released_by_id' => auth()->id(),
-                'method' => $validated['method'],
+                'method' => 'Handed directly to resident',
                 'purpose' => $validated['purpose'],
                 'quantity' => $validated['quantity'],
                 'released_at' => now(config('app.timezone')),

@@ -308,6 +308,12 @@
                 </div>
             @endif
 
+            @if (session('error'))
+                <div class="clay-danger mb-6 rounded-2xl p-4 text-sm" role="alert">
+                    <p class="font-bold">{{ session('error') }}</p>
+                </div>
+            @endif
+
             <section class="clay-card mb-6 rounded-2xl p-5 sm:p-6" aria-labelledby="stock-quantity-heading">
                 <div class="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
                     <div>
@@ -413,7 +419,7 @@
                                         $statusLabel = 'Expired';
                                         $statusClasses = 'bg-[#FCEFED] text-[#B42323] border-[#B42323]/20';
                                     } elseif ($daysUntilExpiry === 0) {
-                                        $statusLabel = 'Expires Today';
+                                        $statusLabel = 'Expired today';
                                         $statusClasses = 'bg-[#FCEFED] text-[#B42323] border-[#B42323]/20';
                                     } elseif ($daysUntilExpiry <= 7) {
                                         $statusLabel = 'Expires Within 7 Days';
@@ -444,10 +450,12 @@
                                         <div class="text-sm font-bold text-[#234E43]">
                                             {{ $inventory->expiry_date->format('F d, Y') }}
                                         </div>
-                                        @if ($daysUntilExpiry >= 0)
+                                        @if ($daysUntilExpiry > 0)
                                             <div class="mt-0.5 text-xs text-[#6D817A]">
                                                 {{ $daysUntilExpiry }} {{ $daysUntilExpiry === 1 ? 'day' : 'days' }} remaining
                                             </div>
+                                        @elseif ($daysUntilExpiry === 0)
+                                            <div class="mt-0.5 text-xs font-bold text-[#B42323]">Expired today</div>
                                         @else
                                             <div class="mt-0.5 text-xs font-bold text-[#B42323]">
                                                 Expired {{ abs($daysUntilExpiry) }} {{ abs($daysUntilExpiry) === 1 ? 'day' : 'days' }} ago
@@ -486,7 +494,7 @@
                             @empty
                                 <tr>
                                     <td colspan="5" class="px-6 py-12 text-center text-sm font-medium text-[#6D817A]">
-                                        No medical inventory records found.
+                                        No medical inventory items with stock found.
                                     </td>
                                 </tr>
                             @endforelse
@@ -524,7 +532,7 @@
                             $statusLabel = 'Expired';
                             $statusClasses = 'bg-[#FCEFED] text-[#B42323] border-[#B42323]/20';
                         } elseif ($daysUntilExpiry === 0) {
-                            $statusLabel = 'Expires Today';
+                            $statusLabel = 'Expired today';
                             $statusClasses = 'bg-[#FCEFED] text-[#B42323] border-[#B42323]/20';
                         } elseif ($daysUntilExpiry <= 7) {
                             $statusLabel = 'Expires Within 7 Days';
@@ -592,7 +600,7 @@
                     </article>
                 @empty
                     <div class="clay-card p-8 text-center text-sm font-medium text-[#6D817A]">
-                        No medical inventory records found.
+                        No medical inventory items with stock found.
                     </div>
                 @endforelse
             </section>

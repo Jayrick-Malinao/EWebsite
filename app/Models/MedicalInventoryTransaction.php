@@ -27,7 +27,7 @@ class MedicalInventoryTransaction extends Model
 
     public function medicalInventory(): BelongsTo
     {
-        return $this->belongsTo(MedicalInventory::class);
+        return $this->belongsTo(MedicalInventory::class)->withTrashed();
     }
 
     public function resident(): BelongsTo

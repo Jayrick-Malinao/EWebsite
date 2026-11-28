@@ -6,7 +6,9 @@ use App\Models\MedicalInventory;
 use App\Models\MedicalInventoryTransaction;
 use App\Models\Resident;
 use App\Models\User;
+use App\Notifications\MedicalInventoryExpiryNotification;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class MedicalInventoryStockOutTest extends TestCase
@@ -41,13 +43,25 @@ class MedicalInventoryStockOutTest extends TestCase
             ->assertSee('medical-inventory-options', false)
             ->assertSee('resident-search', false)
             ->assertSee('resident-options', false)
+            ->assertDontSee('name="method"', false)
             ->assertSee($inventory->medicine_name)
             ->assertSee('Available 7')
             ->assertSee($expiresToday->medicine_name)
-            ->assertDontSee($expired->medicine_name)
+            ->assertSee($expired->medicine_name)
+            ->assertSee('Nov 15, 2026')
+            ->assertSee('Expired 1 day ago')
+            ->assertSee('Expired today')
+            ->assertSee('5 units')
             ->assertDontSee($outOfStock->medicine_name)
             ->assertSee($resident->full_name)
             ->assertSee($user->name);
+
+        $medicineOptions = str($response->getContent())
+            ->between('<datalist id="medical-inventory-options">', '</datalist>')
+            ->toString();
+
+        $this->assertStringNotContainsString($expired->medicine_name, $medicineOptions);
+        $this->assertStringNotContainsString($expiresToday->medicine_name, $medicineOptions);
     }
 
     public function test_valid_stock_out_decrements_stock_and_records_the_authenticated_release(): void
@@ -55,7 +69,7 @@ class MedicalInventoryStockOutTest extends TestCase
         $this->travelTo(now(config('app.timezone'))->setDate(2026, 11, 16)->setTime(9, 30));
         $user = $this->user('Health Worker');
         $otherUser = $this->user('System Administrator');
-        $inventory = $this->inventory('2026-11-16', 10);
+        $inventory = $this->inventory('2026-11-17', 10);
         $resident = $this->resident();
 
         $response = $this->actingAs($user)->post(
@@ -98,7 +112,6 @@ class MedicalInventoryStockOutTest extends TestCase
             ->assertSessionHasErrors([
                 'medical_inventory_id',
                 'resident_id',
-                'method',
                 'purpose',
                 'quantity',
                 'confirmation',
@@ -197,23 +210,69 @@ class MedicalInventoryStockOutTest extends TestCase
         $this->assertDatabaseCount('medical_inventory_transactions', 0);
     }
 
+    public function test_stock_out_rejects_medicine_on_its_expiry_date(): void
+    {
+        $this->travelTo(now(config('app.timezone'))->setDate(2026, 11, 16)->setTime(9, 30));
+        $inventory = $this->inventory('2026-11-16', 4);
+
+        $this->actingAs($this->user('Health Worker'))
+            ->post(
+                route('medical-inventories.stock-out.store'),
+                $this->releasePayload($inventory, $this->resident()),
+            )
+            ->assertSessionHasErrors([
+                'medical_inventory_id' => 'Expired medicine cannot be released.',
+            ]);
+
+        $this->assertDatabaseHas('medical_inventories', ['id' => $inventory->id, 'quantity' => 4]);
+        $this->assertDatabaseCount('medical_inventory_transactions', 0);
+    }
+
+    public function test_depleted_stock_disappears_from_directory_but_preserves_history(): void
+    {
+        $this->travelTo(now(config('app.timezone'))->setDate(2026, 11, 16)->setTime(9, 30));
+        $inventory = $this->inventory('2026-11-17', 4);
+        $user = $this->user('Health Worker');
+
+        $this->actingAs($user)
+            ->post(
+                route('medical-inventories.stock-out.store'),
+                $this->releasePayload($inventory, $this->resident(), ['quantity' => 4]),
+            )
+            ->assertRedirect(route('medical-inventories.index'));
+
+        $this->get(route('medical-inventories.index'))
+            ->assertOk()
+            ->assertDontSee($inventory->medicine_name);
+        $this->assertDatabaseHas('medical_inventories', ['id' => $inventory->id, 'quantity' => 0]);
+        $this->assertDatabaseHas('medical_inventory_transactions', ['medical_inventory_id' => $inventory->id, 'quantity' => 4]);
+    }
+
     public function test_index_separates_expired_stock_and_displays_actual_quantity_totals(): void
     {
         $this->travelTo(now(config('app.timezone'))->setDate(2026, 11, 16)->setTime(9, 30));
         $this->actingAs($this->user('Health Worker'));
         $expiredInventory = $this->inventory('2026-11-15', 3);
-        $unexpiredInventory = $this->inventory('2026-11-16', 7);
+        $expiresToday = $this->inventory('2026-11-16', 2);
+        $unexpiredInventory = $this->inventory('2026-11-17', 5);
+        $emptyInventory = $this->inventory('2026-11-15', 0);
 
-        $this->get(route('medical-inventories.index'))
+        $response = $this->get(route('medical-inventories.index'))
             ->assertOk()
             ->assertSee('Expired medicine')
             ->assertSee('Unexpired medicine')
             ->assertSee('Expired stock')
             ->assertSee('3 units')
-            ->assertSee('7 units')
-            ->assertSee('Expires Today')
-            ->assertSee('aria-valuenow="30"', false)
-            ->assertSee('aria-valuenow="70"', false);
+            ->assertSee('5 units')
+            ->assertSee('November 15, 2026')
+            ->assertSee('Expired 1 day ago')
+            ->assertSee('Expired today')
+            ->assertDontSee($emptyInventory->medicine_name)
+            ->assertSee('aria-valuenow="50"', false);
+
+        $this->assertStringContainsString('5 units', str($response->getContent())
+            ->between('Expired stock</span>', '</div>')->toString());
+        $this->assertDatabaseHas('medical_inventories', ['id' => $expiresToday->id, 'quantity' => 2]);
 
         $this->assertDatabaseHas('medical_inventories', [
             'id' => $expiredInventory->id,
@@ -222,9 +281,27 @@ class MedicalInventoryStockOutTest extends TestCase
         ]);
         $this->assertDatabaseHas('medical_inventories', [
             'id' => $unexpiredInventory->id,
-            'quantity' => 7,
-            'expiry_date' => '2026-11-16 00:00:00',
+            'quantity' => 5,
+            'expiry_date' => '2026-11-17 00:00:00',
         ]);
+    }
+
+    public function test_analytics_and_expiry_notification_treat_today_as_expired(): void
+    {
+        $this->travelTo(now(config('app.timezone'))->setDate(2026, 11, 16)->setTime(9, 30));
+        $user = $this->user('System Administrator');
+        $expiresToday = $this->inventory('2026-11-16', 3);
+        $this->inventory('2026-11-17', 5);
+        DB::connection()->getPdo()->sqliteCreateFunction('DATE_FORMAT', fn (string $date): string => substr($date, 0, 7), 2);
+
+        $this->actingAs($user)
+            ->get(route('analytics.index'))
+            ->assertOk()
+            ->assertViewHas('expiredInventory', 1)
+            ->assertViewHas('expiringSoonInventory', 1);
+
+        $notification = new MedicalInventoryExpiryNotification($expiresToday, 'expiry');
+        $this->assertStringContainsString('Do not dispense', $notification->toArray($user)['message']);
     }
 
     public function test_inventory_mobile_card_exposes_edit_and_confirmed_delete_actions(): void
@@ -284,7 +361,6 @@ class MedicalInventoryStockOutTest extends TestCase
         return array_merge([
             'medical_inventory_id' => $inventory->id,
             'resident_id' => $resident->id,
-            'method' => 'Handed directly to resident',
             'purpose' => 'Treatment',
             'quantity' => 1,
             'confirmation' => '1',
