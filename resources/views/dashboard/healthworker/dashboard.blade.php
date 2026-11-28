@@ -106,9 +106,7 @@
                         </div>
                         <p class="mt-3 text-2xl font-bold text-[#164238]">{{ number_format($totalResidents) }}</p>
                         <p class="mt-0.5 text-xs font-medium text-[#6D817A]">Residents</p>
-                        <a href="{{ route('residents.index') }}" class="mt-3 inline-flex text-xs font-semibold text-emerald-700 hover:text-emerald-800">
-                            View residents <span class="ml-1">→</span>
-                        </a>
+
                     </div>
 
                     {{-- Households --}}
@@ -123,9 +121,7 @@
                         </div>
                         <p class="mt-3 text-2xl font-bold text-[#164238]">{{ number_format($totalHouseholds) }}</p>
                         <p class="mt-0.5 text-xs font-medium text-[#6D817A]">Households</p>
-                        <a href="{{ route('households.index') }}" class="mt-3 inline-flex text-xs font-semibold text-emerald-700 hover:text-emerald-800">
-                            View households <span class="ml-1">→</span>
-                        </a>
+
                     </div>
 
                     {{-- Senior Citizens --}}
@@ -141,9 +137,7 @@
                         </div>
                         <p class="mt-3 text-2xl font-bold text-[#164238]">{{ number_format($totalSeniorCitizens) }}</p>
                         <p class="mt-0.5 text-xs font-medium text-[#6D817A]">Senior Citizens</p>
-                        <a href="{{ route('senior-citizens.index') }}" class="mt-3 inline-flex text-xs font-semibold text-emerald-700 hover:text-emerald-800">
-                            View senior citizens <span class="ml-1">→</span>
-                        </a>
+
                     </div>
 
                     {{-- Health Services --}}
@@ -159,7 +153,7 @@
                         </div>
                         <p class="mt-3 text-2xl font-bold text-[#164238]">4</p>
                         <p class="mt-0.5 text-xs font-medium text-[#6D817A]">Health Services</p>
-                        <p class="mt-3 text-xs text-slate-500">Immunization, maternal, child, and senior care</p>
+
                     </div>
                 </div>
 

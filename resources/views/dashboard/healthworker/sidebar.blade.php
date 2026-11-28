@@ -407,6 +407,63 @@
             </div>
         </div>
 
+        {{-- MANAGEMENT --}}
+        <div class="mt-7">
+
+            <p class="mb-2 px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                Management
+            </p>
+
+            <div class="space-y-1">
+
+                {{-- Reports --}}
+                <a
+                    href="{{ route('reports.index') }}"
+                    class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition
+                        {{ request()->routeIs('reports.*')
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
+                >
+                    <svg
+                        class="h-5 w-5 shrink-0"
+                        xmlns="http://www.w3.org/2000/svg"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke-width="1.8"
+                        stroke="currentColor"
+                    >
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 19V5M4 19h17" />
+                        <path stroke-linecap="round" d="M8 16v-5M12 16V8M16 16v-7M20 16v-4" />
+                    </svg>
+
+                    <span>Reports</span>
+                </a>
+
+                {{-- Analytics --}}
+                <a
+                    href="{{ route('analytics.index') }}"
+                    class="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition
+                        {{ request()->routeIs('analytics.*')
+                            ? 'bg-emerald-50 text-emerald-700'
+                            : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900' }}"
+                >
+                    <svg
+                        class="h-5 w-5 shrink-0"
+                        xmlns="http://www.w3.org/2000/svg"
+                        fill="none"
+                        viewBox="0 0 24 24"
+                        stroke-width="1.8"
+                        stroke="currentColor"
+                    >
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 19h16M7 16V9M12 16V5M17 16v-8" />
+                    </svg>
+
+                    <span>Analytics</span>
+                </a>
+
+            </div>
+        </div>
+
     </nav>
 
     {{-- =========================================================

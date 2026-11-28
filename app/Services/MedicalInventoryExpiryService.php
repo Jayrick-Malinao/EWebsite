@@ -12,7 +12,7 @@ class MedicalInventoryExpiryService
 {
     /**
      * Check medical inventory records and send expiry alerts
-     * to active System Administrators and Health Workers.
+     * to active System Administrators, Officials, and Health Workers.
      */
     public function check(): int
     {
@@ -21,6 +21,7 @@ class MedicalInventoryExpiryService
         $recipients = User::query()
             ->whereIn('role', [
                 'System Administrator',
+                'Official',
                 'Health Worker',
             ])
             ->where('status', 'active')

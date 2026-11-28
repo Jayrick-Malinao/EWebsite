@@ -92,7 +92,7 @@
                     </div>
                     <p class="mt-3 text-2xl font-bold text-[#164238]">{{ number_format($totalResidents ?? 0) }}</p>
                     <p class="mt-0.5 text-xs font-medium text-[#6D817A]">Residents</p>
-                    <p class="mt-3 text-xs text-slate-500">Registered community residents</p>
+
                 </div>
 
                 {{-- Households --}}
@@ -109,7 +109,6 @@
                     </div>
                     <p class="mt-3 text-2xl font-bold text-[#164238]">{{ number_format($totalHouseholds ?? 0) }}</p>
                     <p class="mt-0.5 text-xs font-medium text-[#6D817A]">Households</p>
-                    <p class="mt-3 text-xs text-slate-500">Registered households</p>
                 </div>
 
                 {{-- Upcoming Events --}}
@@ -125,7 +124,6 @@
                     </div>
                     <p class="mt-3 text-2xl font-bold text-[#164238]">{{ number_format($upcomingEventsCount ?? 0) }}</p>
                     <p class="mt-0.5 text-xs font-medium text-[#6D817A]">Upcoming Events</p>
-                    <p class="mt-3 text-xs text-slate-500">Scheduled activities</p>
                 </div>
 
                 {{-- Announcements --}}
@@ -141,7 +139,6 @@
                     </div>
                     <p class="mt-3 text-2xl font-bold text-[#164238]">{{ number_format($announcementCount ?? 0) }}</p>
                     <p class="mt-0.5 text-xs font-medium text-[#6D817A]">Announcements</p>
-                    <p class="mt-3 text-xs text-slate-500">Published announcements</p>
                 </div>
             </div>
 

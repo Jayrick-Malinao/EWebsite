@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\MedicalInventory;
 use App\Models\User;
+use App\Services\MedicalInventoryExpiryService;
+use App\Services\MedicalInventoryLowStockService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -55,5 +58,40 @@ class NotificationBellTest extends TestCase
         $view->assertSee('No notifications')
             ->assertDontSee('Previous notification')
             ->assertDontSee('Next notification');
+    }
+
+    public function test_inventory_alert_bells_show_the_same_information_for_all_staff_roles(): void
+    {
+        $this->freezeTime();
+
+        $users = collect([
+            'System Administrator',
+            'Official',
+            'Health Worker',
+        ])->map(fn (string $role): User => User::factory()->create([
+            'role' => $role,
+            'status' => 'active',
+        ]));
+
+        MedicalInventory::query()->create([
+            'medicine_name' => 'Paracetamol',
+            'expiry_date' => now()->addDays(7)->toDateString(),
+            'quantity' => 5,
+        ]);
+
+        app(MedicalInventoryExpiryService::class)->check();
+        app(MedicalInventoryLowStockService::class)->check();
+
+        foreach ($users as $user) {
+            $this->assertSame(
+                2,
+                $user->fresh()->unreadNotifications()->count()
+            );
+            $this->assertTrue(
+                $user->fresh()->notifications()
+                    ->where('data->medicine_name', 'Paracetamol')
+                    ->count() >= 2
+            );
+        }
     }
 }

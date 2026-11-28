@@ -10,7 +10,7 @@ use Illuminate\Support\Facades\DB;
 class MedicalInventoryLowStockService
 {
     /**
-     * Notify System Administrators and Health Workers when
+     * Notify System Administrators, Officials, and Health Workers when
      * inventory reaches 10 units or fewer.
      *
      * Returns the number of inventory alerts processed.
@@ -20,6 +20,7 @@ class MedicalInventoryLowStockService
         $administrators = User::query()
             ->whereIn('role', [
                 'System Administrator',
+                'Official',
                 'Health Worker',
             ])
             ->where('status', 'active')
