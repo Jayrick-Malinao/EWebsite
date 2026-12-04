@@ -50,3 +50,7 @@ Thumbs.db
 /touch
 
 /\[
+
+# Allow deploy SQL schema
+!database/sql/
+!database/sql/*.sql
