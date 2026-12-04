@@ -220,4 +220,12 @@ return [
     'max_message_length' => 300,
 
     'query_timeout_ms' => 3000,
+
+    'conversation_timeout_seconds' => 1800,
+
+    'max_clarification_attempts' => 3,
+
+    'ollama_connect_timeout_seconds' => 5,
+
+    'ollama_timeout_seconds' => 90,
 ];

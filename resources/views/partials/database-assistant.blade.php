@@ -305,6 +305,38 @@
             line-height: 1.55;
         }
 
+        .database-assistant-metric {
+            margin-top: 10px;
+            padding: 10px 12px;
+            border: 1px solid #dbe9e1;
+            border-radius: 12px;
+            background: var(--assistant-surface);
+        }
+
+        .database-assistant-metric strong {
+            display: block;
+            font-size: 20px;
+        }
+
+        .database-assistant-results {
+            max-width: 100%;
+            overflow-x: auto;
+            margin-top: 10px;
+        }
+
+        .database-assistant-results table {
+            border-collapse: collapse;
+            font-size: 13px;
+            text-align: left;
+        }
+
+        .database-assistant-results th,
+        .database-assistant-results td {
+            padding: 7px 10px;
+            border-bottom: 1px solid #dbe9e1;
+            vertical-align: top;
+        }
+
         .database-assistant-message.bot {
             align-self: flex-start;
             border-color: #dbe9e1;
@@ -567,7 +599,7 @@
         </div>
 
         <div id="database-assistant-status" role="status">
-            Read-only answers · Access follows your account permissions.
+            AI-supported database assistance · Read-only · Access follows your account permissions.
         </div>
 
         <form id="database-assistant-form">
@@ -623,8 +655,7 @@
             const assistantFallback = root.querySelector('#assistantLottieFallback');
             let requestInProgress = false;
 
-            // Keep the starting content so the conversation can be reset when the chat closes.
-            const welcomeHTML = messages.innerHTML;
+            const conversationId = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
 
             // ===== Lottie animation =====
             const LOTTIE_SRC = 'https://unpkg.com/@lottiefiles/lottie-player@latest/dist/lottie-player.js';
@@ -807,14 +838,6 @@
                 input.focus({ preventScroll: true });
             };
 
-            // Clears the conversation so the next open starts from the welcome screen.
-            const resetConversation = () => {
-                messages.innerHTML = welcomeHTML;
-                messages.scrollTop = 0;
-                input.value = '';
-                input.style.height = 'auto';
-            };
-
             const openPanel = () => {
                 panel.classList.add('is-open');
                 panel.setAttribute('aria-hidden', 'false');
@@ -826,7 +849,6 @@
                 panel.classList.remove('is-open');
                 panel.setAttribute('aria-hidden', 'true');
                 toggle.setAttribute('aria-expanded', 'false');
-                resetConversation();
                 if (restoreFocus) {
                     toggle.focus({ preventScroll: true });
                 }
@@ -950,7 +972,6 @@
                 }
             });
 
-            // Suggestion buttons are re-created on reset, so use event delegation.
             messages.addEventListener('click', event => {
                 const button = event.target.closest('.database-assistant-suggestion');
 
@@ -975,6 +996,9 @@
                     return;
                 }
 
+                messages.querySelectorAll('[data-clarification-choice]').forEach(button => {
+                    button.disabled = true;
+                });
                 requestInProgress = true;
                 send.disabled = true;
                 input.disabled = true;
@@ -1001,7 +1025,7 @@
                         },
                         credentials: 'same-origin',
                         signal: controller.signal,
-                        body: JSON.stringify({ message })
+                        body: JSON.stringify({ message, conversation_id: conversationId })
                     });
 
                     const data = await response.json().catch(() => null);
@@ -1033,7 +1057,68 @@
                         return;
                     }
 
-                    addMessage(reply);
+                    const hasTable = Array.isArray(data.data) && Array.isArray(data.columns) && data.data.length > 0;
+                    const hasMetric = data.metric && typeof data.metric === 'object'
+                        && typeof data.metric.label === 'string'
+                        && (data.metric.value === null || ['string', 'number'].includes(typeof data.metric.value));
+                    const displayReply = (hasTable || hasMetric) && typeof data.summary === 'string'
+                        ? data.summary
+                        : reply;
+                    const bubble = addMessage(displayReply, data.type === 'error' ? 'error' : 'bot');
+                    if (data.type === 'clarification' && Array.isArray(data.choices)) {
+                        const choices = document.createElement('div');
+                        choices.className = 'database-assistant-suggestions';
+                        data.choices.forEach(choice => {
+                            if (typeof choice !== 'string' || choice.trim() === '') return;
+                            const button = document.createElement('button');
+                            button.type = 'button';
+                            button.className = 'database-assistant-suggestion';
+                            button.dataset.question = choice;
+                            button.dataset.clarificationChoice = 'true';
+                            button.textContent = choice;
+                            choices.appendChild(button);
+                        });
+                        bubble.appendChild(choices);
+                    }
+                    if (hasMetric) {
+                        const metric = document.createElement('div');
+                        metric.className = 'database-assistant-metric';
+                        const label = document.createElement('span');
+                        label.textContent = data.metric.label;
+                        const value = document.createElement('strong');
+                        value.textContent = data.metric.value ?? 'No result';
+                        metric.append(label, value);
+                        bubble.appendChild(metric);
+                    }
+                    if (hasTable) {
+                        const container = document.createElement('div');
+                        container.className = 'database-assistant-results';
+                        const table = document.createElement('table');
+                        const head = document.createElement('thead');
+                        const header = document.createElement('tr');
+                        data.columns.forEach(column => {
+                            const cell = document.createElement('th');
+                            cell.scope = 'col';
+                            cell.textContent = column.replaceAll('__', '.').replaceAll('_', ' ');
+                            header.appendChild(cell);
+                        });
+                        head.appendChild(header);
+                        const body = document.createElement('tbody');
+                        data.data.forEach(row => {
+                            if (!row || typeof row !== 'object') return;
+                            const tableRow = document.createElement('tr');
+                            data.columns.forEach(column => {
+                                const cell = document.createElement('td');
+                                cell.textContent = row[column] ?? 'Not recorded';
+                                tableRow.appendChild(cell);
+                            });
+                            body.appendChild(tableRow);
+                        });
+                        table.append(head, body);
+                        container.appendChild(table);
+                        bubble.appendChild(container);
+                    }
+                    scrollMessagesToBottom();
                 } catch (error) {
                     loading.remove();
                     if (error.name === 'AbortError') {

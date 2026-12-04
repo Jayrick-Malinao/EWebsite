@@ -9,6 +9,7 @@ use App\Models\Household;
 use App\Models\Immunization;
 use App\Models\MedicalInventory;
 use App\Models\Resident;
+use App\Models\SeniorCitizen;
 use App\Models\User;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
@@ -549,6 +550,9 @@ class DatabaseAssistantTest extends TestCase
 
         $this->assertStringContainsString('Current', $response->json('reply'));
         $this->assertStringContainsString('Record', $response->json('reply'));
+        $response->assertJsonPath('columns.0', 'residents__first_name')
+            ->assertJsonPath('data.0.residents__first_name', 'Current')
+            ->assertJsonPath('data.0.residents__last_name', 'Record');
         Http::assertSentCount(1);
     }
 
@@ -598,6 +602,518 @@ class DatabaseAssistantTest extends TestCase
         $this->assertSame(1, $attempts);
     }
 
+    public function test_flexible_planner_uses_the_configured_ollama_endpoint_and_model(): void
+    {
+        $admin = $this->user('System Administrator');
+        config(['services.ollama.url' => 'http://127.0.0.1:11435', 'services.ollama.model' => 'test-model']);
+        Http::preventStrayRequests();
+        Http::fake(['http://127.0.0.1:11435/api/chat' => Http::response(['message' => ['content' => '{"type":"unsupported"}']])]);
+
+        $this->chat($admin, 'Query unknown registry data')->assertJsonPath('type', 'unsupported');
+
+        Http::assertSent(fn ($request) => $request->url() === 'http://127.0.0.1:11435/api/chat'
+            && $request['model'] === 'test-model');
+    }
+
+    public function test_patient_count_clarification_counts_distinct_residents_with_visits(): void
+    {
+        $admin = $this->user('System Administrator');
+        $resident = $this->resident();
+        $this->resident('Other', 'Resident');
+        HealthVisit::create(['resident_id' => $resident->id, 'visit_date' => now()]);
+        HealthVisit::create(['resident_id' => $resident->id, 'visit_date' => now()]);
+        Http::fake();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+
+        $response = $this->chat($admin, 'How many patients do we have?');
+
+        $response->assertOk()->assertJsonPath('type', 'clarification')
+            ->assertJsonPath('choices.1', 'Residents with health visits');
+        $this->assertFalse(collect(DB::getQueryLog())->contains(fn ($query) => str_contains(strtolower($query['query']), 'health_visits')));
+        DB::disableQueryLog();
+
+        $this->chat($admin, 'Residents with health visits')
+            ->assertOk()->assertJsonPath('type', 'database')->assertJsonPath('result_count', 1);
+        Http::assertNothingSent();
+    }
+
+    public function test_ambiguous_record_counts_ask_for_a_type_without_querying_clinical_records(): void
+    {
+        $admin = $this->user('System Administrator');
+        Http::fake();
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+
+        foreach (['How many health records?', 'Count medical records', 'How many health records are there?'] as $index => $question) {
+            $this->chat($admin, $question, 'records-'.$index)
+                ->assertOk()
+                ->assertJsonPath('type', 'clarification')
+                ->assertJsonPath('choices.0', 'Individual health records')
+                ->assertJsonPath('choices.1', 'Health visits')
+                ->assertJsonPath('choices.4', 'Child health records');
+        }
+
+        $this->assertFalse(collect(DB::getQueryLog())->contains(fn ($query) => preg_match('/\b(health_records|health_visits|immunizations|maternal_cares|child_healths)\b/i', $query['query']) === 1));
+        DB::disableQueryLog();
+        Http::assertNothingSent();
+    }
+
+    public function test_record_count_clarification_counts_the_selected_type_and_accepts_typed_answers(): void
+    {
+        $admin = $this->user('System Administrator');
+        $resident = $this->resident();
+        DB::table('health_records')->insert(['resident_id' => $resident->id]);
+        HealthVisit::create(['resident_id' => $resident->id, 'visit_date' => now()]);
+        HealthVisit::create(['resident_id' => $resident->id, 'visit_date' => now()]);
+        DB::table('immunizations')->insert(array_fill(0, 3, ['resident_id' => $resident->id, 'vaccine_name' => 'Vaccine', 'date_administered' => '2026-03-01']));
+        DB::table('maternal_cares')->insert(array_fill(0, 4, ['resident_id' => $resident->id]));
+        DB::table('child_healths')->insert(array_fill(0, 5, ['resident_id' => $resident->id, 'assessment_date' => '2026-03-01']));
+        Http::fake();
+
+        foreach ([
+            ['Individual health records', 1],
+            ['Health visits', 2],
+            ['Immunization records', 3],
+            ['I mean immunizations', 3],
+            ['Maternal care records', 4],
+            ['Child health records', 5],
+            ['health records', 1],
+        ] as [$choice, $count]) {
+            $this->chat($admin, 'How many health records?')->assertJsonPath('type', 'clarification');
+            $this->chat($admin, $choice)
+                ->assertOk()
+                ->assertJsonPath('type', 'database')
+                ->assertJsonPath('result_count', $count);
+        }
+
+        Http::assertNothingSent();
+    }
+
+    public function test_record_count_clarification_does_not_ignore_a_filter_in_the_answer(): void
+    {
+        $admin = $this->user('System Administrator');
+        Http::fake();
+
+        $this->chat($admin, 'How many health records?')->assertJsonPath('type', 'clarification');
+        $this->chat($admin, 'immunizations last month')->assertJsonPath('type', 'clarification');
+        Http::assertNothingSent();
+    }
+
+    public function test_record_count_clarification_reports_missing_schema(): void
+    {
+        $admin = $this->user('System Administrator');
+        Http::fake();
+        Schema::partialMock()->shouldReceive('hasTable')->with('health_records')->once()->andReturn(false);
+
+        $this->chat($admin, 'How many health records?')->assertJsonPath('type', 'clarification');
+        $this->chat($admin, 'Individual health records')
+            ->assertJsonPath('type', 'unsupported')
+            ->assertSee('not available in the current database schema');
+        Http::assertNothingSent();
+    }
+
+    public function test_record_count_clarification_requires_an_authorized_account(): void
+    {
+        Http::fake();
+
+        $this->postJson(route('assistant.chat'), ['message' => 'How many health records?'])->assertUnauthorized();
+        $this->chat($this->user('Resident'), 'How many health records?')->assertForbidden();
+        Http::assertNothingSent();
+    }
+
+    public function test_model_can_request_a_complete_rephrasing_without_treating_invalid_queries_as_ambiguity(): void
+    {
+        $admin = $this->user('System Administrator');
+        Http::fake(['*api/chat' => Http::sequence()
+            ->push(['message' => ['content' => '{"type":"clarification"}']])
+            ->push(['message' => ['content' => '{"type":"database","table":"residents"}']])]);
+
+        $this->chat($admin, 'Which ones are relevant?')
+            ->assertJsonPath('type', 'clarification')
+            ->assertSee('record type');
+        $this->chat($admin, 'Query unknown registry data')->assertJsonPath('type', 'error');
+        Http::assertSentCount(2);
+    }
+
+    public function test_model_clarification_combines_the_original_question_and_typed_answer(): void
+    {
+        $this->travelTo(Carbon::parse('2026-03-15 12:00:00'));
+        $admin = $this->user('System Administrator');
+        $resident = $this->resident();
+        HealthVisit::create(['resident_id' => $resident->id, 'visit_date' => '2026-02-02']);
+        HealthVisit::create(['resident_id' => $resident->id, 'visit_date' => '2026-03-02']);
+        Http::fake(['*api/chat' => Http::sequence()
+            ->push(['message' => ['content' => '{"type":"clarification"}']])
+            ->push(['message' => ['content' => json_encode([
+                'type' => 'database',
+                'table' => 'health_visits',
+                'filters' => [
+                    ['column' => 'health_visits.visit_date', 'operator' => '>=', 'value' => '2026-02-01'],
+                    ['column' => 'health_visits.visit_date', 'operator' => '<', 'value' => '2026-03-01'],
+                ],
+                'aggregate' => ['function' => 'count', 'column' => 'health_visits.id'],
+            ])]])]);
+
+        $this->chat($admin, 'How many records from last month?')->assertJsonPath('type', 'clarification');
+        $this->chat($admin, 'health visits')
+            ->assertJsonPath('type', 'database')
+            ->assertJsonPath('metric.value', 1);
+
+        Http::assertSentCount(2);
+        Http::assertSent(fn ($request) => str_contains($request['messages'][1]['content'], "How many records from last month?\nClarification: health visits"));
+    }
+
+    public function test_model_clarification_expires_without_reusing_the_previous_question(): void
+    {
+        $this->travelTo(Carbon::parse('2026-03-15 12:00:00'));
+        $admin = $this->user('System Administrator');
+        Http::fake(['*api/chat' => Http::sequence()
+            ->push(['message' => ['content' => '{"type":"clarification"}']])
+            ->push(['message' => ['content' => '{"type":"unsupported"}']])]);
+
+        $this->chat($admin, 'How many records from last month?')->assertJsonPath('type', 'clarification');
+        $this->travel(31)->minutes();
+        $this->chat($admin, 'immunization records')->assertJsonPath('type', 'unsupported');
+
+        Http::assertSentCount(2);
+        Http::assertSent(fn ($request) => $request['messages'][1]['content'] === 'immunization records');
+    }
+
+    public function test_model_clarification_is_not_reused_by_another_user(): void
+    {
+        $admin = $this->user('System Administrator');
+        $official = $this->user('Official');
+        Http::fake(['*api/chat' => Http::sequence()
+            ->push(['message' => ['content' => '{"type":"clarification"}']])
+            ->push(['message' => ['content' => '{"type":"unsupported"}']])]);
+
+        $this->chat($admin, 'How many records from last month?', 'shared')->assertJsonPath('type', 'clarification');
+        $this->chat($official, 'immunization records', 'shared')->assertJsonPath('type', 'unsupported');
+
+        Http::assertSentCount(2);
+        Http::assertSent(fn ($request) => $request['messages'][1]['content'] === 'immunization records');
+    }
+
+    public function test_repeated_model_clarifications_stop_after_the_configured_attempts(): void
+    {
+        $admin = $this->user('System Administrator');
+        config(['database_assistant.max_clarification_attempts' => 2]);
+        Http::fake(['*api/chat' => Http::response(['message' => ['content' => '{"type":"clarification"}']])]);
+
+        $this->chat($admin, 'How many records from last month?')->assertJsonPath('type', 'clarification');
+        $this->chat($admin, 'health visits')->assertJsonPath('type', 'clarification');
+        $this->chat($admin, 'consultations')->assertJsonPath('type', 'unsupported')->assertSee('ask your question again');
+        Http::assertSentCount(3);
+    }
+
+    public function test_counting_registered_people_accepts_a_common_paraphrase(): void
+    {
+        $admin = $this->user('System Administrator');
+        $this->resident();
+        Http::fake();
+
+        $this->chat($admin, 'How many people are currently registered in our barangay?')
+            ->assertJsonPath('type', 'database')
+            ->assertSee('Registered residents: 1');
+        Http::assertNothingSent();
+    }
+
+    public function test_filtered_health_visit_counts_do_not_fall_back_to_an_unfiltered_total(): void
+    {
+        $admin = $this->user('System Administrator');
+        $resident = $this->resident();
+        HealthVisit::create(['resident_id' => $resident->id, 'visit_date' => now(), 'visit_type' => 'Consultation']);
+        HealthVisit::create(['resident_id' => $resident->id, 'visit_date' => now(), 'visit_type' => 'Other']);
+        Http::fake(['*api/chat' => Http::response(['message' => ['content' => json_encode([
+            'type' => 'database',
+            'table' => 'health_visits',
+            'filters' => [['column' => 'health_visits.visit_type', 'operator' => '=', 'value' => 'Consultation']],
+            'aggregate' => ['function' => 'count', 'column' => 'health_visits.id'],
+        ])]])]);
+
+        $this->chat($admin, 'How many health visits were consultations?')
+            ->assertJsonPath('type', 'database')
+            ->assertJsonPath('metric.value', 1);
+        Http::assertSentCount(1);
+    }
+
+    public function test_model_general_answer_cannot_supply_an_unverified_database_count(): void
+    {
+        $admin = $this->user('System Administrator');
+        Http::fake(['*api/chat' => Http::response(['message' => ['content' => json_encode([
+            'type' => 'general',
+            'answer' => 'There are 999 consultation visits.',
+        ])]])]);
+
+        $this->chat($admin, 'How many health visits were consultations?')
+            ->assertJsonPath('type', 'error')
+            ->assertDontSee('999');
+        Http::assertSentCount(1);
+    }
+
+    public function test_model_query_cannot_drop_an_explicit_relative_date_filter(): void
+    {
+        $admin = $this->user('System Administrator');
+        Http::fake(['*api/chat' => Http::response(['message' => ['content' => json_encode([
+            'type' => 'database',
+            'table' => 'health_visits',
+            'aggregate' => ['function' => 'count', 'column' => 'health_visits.id'],
+        ])]])]);
+
+        $this->chat($admin, 'How many consultation visits happened last month?')
+            ->assertJsonPath('type', 'error')
+            ->assertSee('could not verify the requested date filter');
+        Http::assertSentCount(1);
+    }
+
+    public function test_filtered_household_and_senior_counts_do_not_return_unfiltered_totals(): void
+    {
+        $admin = $this->user('System Administrator');
+        Http::fake(['*api/chat' => Http::response(['message' => ['content' => '{"type":"unsupported"}']])]);
+
+        $this->chat($admin, 'How many active households are registered?')->assertJsonPath('type', 'unsupported');
+        $this->chat($admin, 'How many senior citizens are inactive?')->assertJsonPath('type', 'unsupported');
+        Http::assertSentCount(2);
+    }
+
+    public function test_website_usage_guidance_uses_existing_features_and_respects_inventory_access(): void
+    {
+        $official = $this->user('Official');
+        $healthWorker = $this->user('Health Worker');
+        Http::fake();
+
+        $this->chat($official, 'How do I record a health visit?')->assertJsonPath('type', 'general')->assertSee('Record Health Visit');
+        $this->chat($official, 'How do I publish an announcement?')->assertSee('does not send SMS');
+        $this->chat($official, 'How do I check medicine expiration?')->assertJsonPath('type', 'unsupported');
+        $this->chat($healthWorker, 'How do I check medicine expiration?')->assertJsonPath('type', 'general')->assertSee('Expiry Status');
+        Http::assertNothingSent();
+    }
+
+    public function test_senior_information_asks_for_the_required_output_format(): void
+    {
+        $admin = $this->user('System Administrator');
+        Http::fake();
+
+        $this->chat($admin, 'Show me the senior citizen information.')
+            ->assertJsonPath('type', 'clarification')
+            ->assertJsonPath('choices.0', 'Total count')
+            ->assertJsonPath('choices.1', 'List of senior citizens');
+        Http::assertNothingSent();
+    }
+
+    public function test_clarification_filters_residents_and_invalid_answers_do_not_run_a_query(): void
+    {
+        $admin = $this->user('System Administrator');
+        $this->resident('Active', 'Person');
+        Resident::create([
+            'first_name' => 'Inactive',
+            'last_name' => 'Person',
+            'birth_date' => '1990-01-01',
+            'gender' => 'Female',
+            'status' => 'Inactive',
+        ]);
+        Http::fake();
+
+        $this->chat($admin, 'Show me the residents')->assertJsonPath('type', 'clarification');
+        $this->chat($admin, 'perhaps')->assertJsonPath('type', 'clarification');
+        $response = $this->chat($admin, 'Only active');
+
+        $response->assertJsonPath('type', 'database')->assertSee('Active Person')->assertDontSee('Inactive Person');
+        Http::assertNothingSent();
+    }
+
+    public function test_senior_and_date_follow_ups_use_the_previous_subject(): void
+    {
+        $this->travelTo(Carbon::parse('2026-03-15 12:00:00'));
+        $admin = $this->user('System Administrator');
+        $resident = $this->resident('Senior', 'Person');
+        SeniorCitizen::create(['resident_id' => $resident->id]);
+        HealthVisit::create(['resident_id' => $resident->id, 'visit_date' => '2026-03-03']);
+        HealthVisit::create(['resident_id' => $resident->id, 'visit_date' => '2026-02-02']);
+        HealthVisit::create(['resident_id' => $resident->id, 'visit_date' => '2026-02-03']);
+        Http::fake();
+
+        $this->chat($admin, 'How many senior citizens are registered?')->assertJsonPath('type', 'database');
+        $this->chat($admin, 'Show me their names')->assertSee('Senior Person');
+        $this->chat($admin, 'How many health visits happened this month?')->assertJsonPath('result_count', 1);
+        $this->chat($admin, 'What about last month?')->assertJsonPath('result_count', 2);
+        Http::assertNothingSent();
+    }
+
+    public function test_recent_visit_clarification_validates_custom_dates_and_returns_only_matching_rows(): void
+    {
+        $admin = $this->user('System Administrator');
+        $resident = $this->resident();
+        HealthVisit::create(['resident_id' => $resident->id, 'visit_date' => '2026-03-03', 'visit_type' => 'Follow-up']);
+        HealthVisit::create(['resident_id' => $resident->id, 'visit_date' => '2026-04-03', 'visit_type' => 'Other']);
+        Http::fake();
+
+        $this->chat($admin, 'Show me the recent health visits')->assertJsonPath('type', 'clarification');
+        $this->chat($admin, 'Custom date range')->assertJsonPath('type', 'clarification');
+        $this->chat($admin, '2026-02-31 to 2026-03-31')->assertJsonPath('type', 'clarification');
+        $this->chat($admin, '2026-03-01 to 2026-03-31')
+            ->assertJsonPath('type', 'database')
+            ->assertJsonPath('result_count', 1)
+            ->assertJsonPath('data.0.type', 'Follow-up');
+        Http::assertNothingSent();
+    }
+
+    public function test_context_isolated_by_user_and_conversation_and_expires(): void
+    {
+        $this->travelTo(Carbon::parse('2026-03-15 12:00:00'));
+        $admin = $this->user('System Administrator');
+        $other = $this->user('Official');
+        Http::fake();
+
+        $this->chat($admin, 'How many health visits this month?', 'first')->assertJsonPath('type', 'database');
+        $this->chat($admin, 'What about last month?', 'second')->assertJsonPath('type', 'unsupported');
+        $this->chat($other, 'What about last month?', 'first')->assertJsonPath('type', 'unsupported');
+        $this->chat($admin, 'How many health visits this month?', 'first')->assertJsonPath('type', 'database');
+        $this->travel(31)->minutes();
+        $this->chat($admin, 'What about last month?', 'first')->assertJsonPath('type', 'unsupported');
+        Http::assertNothingSent();
+    }
+
+    public function test_write_requests_and_invalid_model_plans_are_not_executed(): void
+    {
+        $admin = $this->user('System Administrator');
+        $resident = $this->resident();
+        Http::fake(['*api/chat' => Http::response(['message' => ['content' => json_encode([
+            'type' => 'database', 'table' => 'residents', 'select' => ['residents.first_name'],
+            'action' => 'delete',
+        ])]])]);
+
+        $this->chat($admin, 'Delete all residents')->assertJsonPath('type', 'unsupported');
+        $this->chat($admin, 'Query the resident registry')->assertJsonPath('type', 'error');
+        $this->assertModelExists($resident);
+        Http::assertSentCount(1);
+    }
+
+    public function test_record_type_clarification_uses_the_selected_records_and_date(): void
+    {
+        $this->travelTo(Carbon::parse('2026-03-15 12:00:00'));
+        $admin = $this->user('System Administrator');
+        $resident = $this->resident();
+        Immunization::create(['resident_id' => $resident->id, 'vaccine_name' => 'Vaccine A', 'date_administered' => '2026-02-02']);
+        Immunization::create(['resident_id' => $resident->id, 'vaccine_name' => 'Vaccine B', 'date_administered' => '2026-03-02']);
+        Http::fake();
+
+        $this->chat($admin, 'Show me the records from last month')->assertJsonPath('type', 'clarification');
+        $this->chat($admin, 'Immunization records')
+            ->assertJsonPath('type', 'database')
+            ->assertJsonPath('result_count', 1)
+            ->assertJsonPath('data.0.date', '2026-02-02');
+        Http::assertNothingSent();
+    }
+
+    public function test_grouping_a_filtered_resident_list_preserves_the_filter(): void
+    {
+        $admin = $this->user('System Administrator');
+        $household = Household::create([
+            'household_code' => 'TEST-HH-01',
+            'household_head_name' => 'Test Head',
+            'address' => 'Test Street',
+            'status' => 'Active',
+        ]);
+        Resident::create(['first_name' => 'Active', 'last_name' => 'Resident', 'birth_date' => '1990-01-01', 'gender' => 'Female', 'status' => 'Active', 'household_id' => $household->id]);
+        Resident::create(['first_name' => 'Inactive', 'last_name' => 'Resident', 'birth_date' => '1990-01-01', 'gender' => 'Female', 'status' => 'Inactive', 'household_id' => $household->id]);
+        Http::fake();
+
+        $this->chat($admin, 'List active residents')->assertJsonPath('type', 'database');
+        $this->chat($admin, 'Group them by household')
+            ->assertJsonPath('type', 'database')
+            ->assertJsonPath('data.0.household', 'TEST-HH-01')
+            ->assertJsonPath('data.0.residents', 1);
+        Http::assertNothingSent();
+    }
+
+    public function test_published_announcement_count_excludes_drafts(): void
+    {
+        $admin = $this->user('System Administrator');
+        Announcement::create(['title' => 'Published', 'message' => 'Notice', 'target_type' => 'general', 'status' => 'Published', 'published_at' => now()]);
+        Announcement::create(['title' => 'Draft', 'message' => 'Notice', 'target_type' => 'general', 'status' => 'Draft']);
+        Http::fake();
+
+        $this->chat($admin, 'How many announcements have been published?')->assertJsonPath('result_count', 1);
+        Http::assertNothingSent();
+    }
+
+    public function test_low_stock_results_respect_inventory_permissions(): void
+    {
+        MedicalInventory::create(['medicine_name' => 'Low Stock', 'quantity' => 10, 'expiry_date' => '2027-01-01']);
+        MedicalInventory::create(['medicine_name' => 'Enough Stock', 'quantity' => 11, 'expiry_date' => '2027-01-01']);
+        Http::fake();
+
+        $this->chat($this->user('Health Worker'), 'Which medicines have low stock?')
+            ->assertJsonPath('type', 'database')
+            ->assertJsonPath('result_count', 1)
+            ->assertJsonPath('data.0.medicine', 'Low Stock');
+        $this->chat($this->user('Official'), 'Which medicines have low stock?')
+            ->assertJsonPath('type', 'unsupported')
+            ->assertDontSee('Low Stock');
+        Http::assertNothingSent();
+    }
+
+    public function test_unrelated_question_clears_previous_follow_up_context(): void
+    {
+        $admin = $this->user('System Administrator');
+        Http::fake();
+
+        $this->chat($admin, 'How many health visits this month?')->assertJsonPath('type', 'database');
+        $this->chat($admin, 'How many households are registered?')->assertJsonPath('type', 'database');
+        $this->chat($admin, 'What about last month?')->assertJsonPath('type', 'unsupported');
+        Http::assertNothingSent();
+    }
+
+    public function test_filtered_resident_count_does_not_return_the_unfiltered_total(): void
+    {
+        $admin = $this->user('System Administrator');
+        $this->resident();
+        Http::fake(['*api/chat' => Http::response(['message' => ['content' => '{"type":"unsupported"}']])]);
+
+        $this->chat($admin, 'How many residents have diabetes?')
+            ->assertJsonPath('type', 'unsupported')
+            ->assertDontSee('Registered residents: 1');
+        Http::assertSentCount(1);
+    }
+
+    public function test_diagnosis_requests_are_not_sent_to_the_model(): void
+    {
+        $admin = $this->user('System Administrator');
+        Http::fake();
+
+        $this->chat($admin, 'Do I have diabetes?')
+            ->assertJsonPath('type', 'general')
+            ->assertSee('cannot diagnose');
+        Http::assertNothingSent();
+    }
+
+    public function test_invalid_model_output_and_sensitive_audit_columns_are_rejected(): void
+    {
+        $admin = $this->user('System Administrator');
+        Http::fake(['*api/chat' => Http::sequence()
+            ->push(['message' => ['content' => 'not JSON']])
+            ->push(['message' => ['content' => json_encode([
+                'type' => 'database', 'table' => 'audit_logs', 'select' => ['audit_logs.old_values'],
+            ])]])]);
+
+        $this->chat($admin, 'Query unknown registry data')->assertJsonPath('type', 'error');
+        $this->chat($admin, 'Query historical log values')->assertJsonPath('type', 'error');
+        Http::assertSentCount(2);
+    }
+
+    public function test_unrelated_question_cancels_pending_clarification(): void
+    {
+        $admin = $this->user('System Administrator');
+        Http::fake(['*api/chat' => Http::response(['message' => ['content' => '{"type":"unsupported"}']])]);
+
+        $this->chat($admin, 'How many patients do we have?')->assertJsonPath('type', 'clarification');
+        $this->chat($admin, 'What is the weather?')->assertJsonPath('type', 'unsupported');
+        $this->chat($admin, 'How many households are registered?')->assertJsonPath('type', 'database');
+        Http::assertSentCount(1);
+    }
+
     private function user(string $role): User
     {
         return User::factory()->create([
@@ -619,11 +1135,11 @@ class DatabaseAssistantTest extends TestCase
         ]);
     }
 
-    private function chat(User $user, string $message): TestResponse
+    private function chat(User $user, string $message, ?string $conversationId = null): TestResponse
     {
         return $this->actingAs($user)->postJson(
             route('assistant.chat'),
-            ['message' => $message]
+            array_filter(['message' => $message, 'conversation_id' => $conversationId])
         );
     }
 }

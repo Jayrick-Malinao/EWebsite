@@ -68,6 +68,8 @@ class DatabaseAssistantController extends Controller
         'contact_number', 'email', 'phone', 'phone_number',
         'mobile_number', 'address', 'household_address',
         'philhealth_number', 'birth_date',
+        'old_values', 'new_values', 'ip_address', 'user_agent',
+        'caregiver_contact', 'osca_id_number',
     ];
 
     public function chat(Request $request): JsonResponse
@@ -79,10 +81,153 @@ class DatabaseAssistantController extends Controller
 
         $validated = $request->validate([
             'message' => ['required', 'string', 'max:'.$maxLength],
+            'conversation_id' => ['sometimes', 'string', 'max:64', 'regex:/^[A-Za-z0-9_-]+$/'],
         ]);
 
         $message = trim($validated['message']);
+        if ($message === '') {
+            return $this->reply('Please enter a question.', 'error');
+        }
+
         $normalized = $this->normalizeMessage($message);
+        if (preg_match('/^(please\s+)?(delete|remove|update|change|create|insert|truncate|drop|alter)\b/', $normalized) === 1) {
+            return $this->reply('The assistant is read-only and cannot create, change, or delete records.', 'unsupported');
+        }
+
+        $conversationId = $validated['conversation_id'] ?? 'default';
+        $conversations = $request->session()->get('database_assistant.conversations', []);
+        $timeout = max(60, (int) config('database_assistant.conversation_timeout_seconds', 1800));
+        $conversations = array_filter($conversations, fn ($context) => is_array($context)
+            && ($context['user_id'] ?? null) === $request->user()->getAuthIdentifier()
+            && ($context['updated_at'] ?? 0) >= now()->timestamp - $timeout);
+        $context = $conversations[$conversationId] ?? [];
+        $modelClarificationAttempts = 0;
+        $useFlexiblePlanner = false;
+
+        if (($context['pending'] ?? null) === 'model_clarification') {
+            if ($this->isIndependentQuestion($normalized)) {
+                $context = [];
+            } else {
+                $message = $context['original_question']."\nClarification: ".$message;
+                $modelClarificationAttempts = ($context['attempts'] ?? 0) + 1;
+                $useFlexiblePlanner = true;
+                $context = [];
+            }
+        } elseif (isset($context['pending'])) {
+            $resolved = $this->resolveClarification($context['pending'], $normalized);
+            if ($resolved === null) {
+                if ($this->isIndependentQuestion($normalized)) {
+                    $context = [];
+                } else {
+                    $context['attempts'] = ($context['attempts'] ?? 0) + 1;
+                    if ($context['attempts'] >= max(1, (int) config('database_assistant.max_clarification_attempts', 3))) {
+                        unset($conversations[$conversationId]);
+                        $request->session()->put('database_assistant.conversations', $conversations);
+
+                        return $this->reply('I could not identify your choice. Please ask your question again.', 'unsupported');
+                    }
+
+                    $context['updated_at'] = now()->timestamp;
+                    $conversations[$conversationId] = $context;
+                    $request->session()->put('database_assistant.conversations', $conversations);
+
+                    return $this->clarificationResponse($context['pending'], 'Please choose one of the suggested answers or be more specific.');
+                }
+            } else {
+                if ($resolved === '__custom_date__') {
+                    $context['pending'] = 'visit_custom_date';
+                    $context['attempts'] = 0;
+                    $context['updated_at'] = now()->timestamp;
+                    $conversations[$conversationId] = $context;
+                    $request->session()->put('database_assistant.conversations', $conversations);
+
+                    return $this->clarificationResponse('visit_custom_date');
+                }
+                if ($resolved === '__maternal_date__') {
+                    $context['pending'] = 'maternal_date';
+                    $context['attempts'] = 0;
+                    $context['updated_at'] = now()->timestamp;
+                    $conversations[$conversationId] = $context;
+                    $request->session()->put('database_assistant.conversations', $conversations);
+
+                    return $this->clarificationResponse('maternal_date');
+                }
+                $message = $resolved;
+                $normalized = $this->normalizeMessage($message);
+                $context = [];
+            }
+        } elseif (isset($context['subject'])) {
+            $followUp = $this->resolveFollowUp($context, $normalized);
+            if ($followUp !== null) {
+                $message = $followUp;
+                $normalized = $this->normalizeMessage($message);
+            } else {
+                $context = [];
+            }
+        }
+
+        if ($context === [] && preg_match('/^(show|list|give me) (me )?(their |the )?(names|list)[?.! ]*$/', $normalized) === 1) {
+            return $this->reply('There is no recent matching conversation. Please specify whose names you want.', 'unsupported');
+        }
+        if ($context === [] && preg_match('/^(what|how) about (today|yesterday|this week|this month|last month|this year|last year)[?.! ]*$/', $normalized) === 1) {
+            return $this->reply('There is no recent matching conversation. Please specify which records and date range you want.', 'unsupported');
+        }
+
+        $pending = $useFlexiblePlanner ? null : $this->clarificationFor($normalized);
+        if ($pending !== null) {
+            $conversations[$conversationId] = [
+                'user_id' => $request->user()->getAuthIdentifier(),
+                'updated_at' => now()->timestamp,
+                'pending' => $pending,
+                'original_question' => $message,
+                'attempts' => 0,
+            ];
+            $request->session()->put('database_assistant.conversations', array_slice($conversations, -10, null, true));
+
+            return $this->clarificationResponse($pending);
+        }
+
+        $response = $useFlexiblePlanner
+            ? $this->answerFlexibleSafely($message)
+            : $this->answerQuestion($message);
+        $answer = $response->getData(true);
+        $subject = $this->conversationSubject($normalized);
+        if (($answer['type'] ?? null) === 'clarification') {
+            if ($modelClarificationAttempts >= max(1, (int) config('database_assistant.max_clarification_attempts', 3))) {
+                unset($conversations[$conversationId]);
+                $request->session()->put('database_assistant.conversations', $conversations);
+
+                return $this->reply('I could not identify the information you need. Please ask your question again with more details.', 'unsupported');
+            }
+            $conversations[$conversationId] = [
+                'user_id' => $request->user()->getAuthIdentifier(),
+                'updated_at' => now()->timestamp,
+                'pending' => 'model_clarification',
+                'original_question' => $message,
+                'attempts' => $modelClarificationAttempts,
+            ];
+        } elseif (($answer['type'] ?? null) === 'database' && $subject !== null && ! $useFlexiblePlanner) {
+            $conversations[$conversationId] = [
+                'user_id' => $request->user()->getAuthIdentifier(),
+                'updated_at' => now()->timestamp,
+                'subject' => $subject,
+                'status' => preg_match('/\b(active|inactive)\b/', $normalized, $status) === 1 ? $status[1] : null,
+            ];
+        } else {
+            unset($conversations[$conversationId]);
+        }
+        $request->session()->put('database_assistant.conversations', array_slice($conversations, -10, null, true));
+
+        return $response;
+    }
+
+    private function answerQuestion(string $message): JsonResponse
+    {
+        $normalized = $this->normalizeMessage($message);
+
+        if (preg_match('/\b(diagnose (me|my|this)|do i have|prescribe|what (medicine|medication|drug) should i take|what is my diagnosis)\b/', $normalized) === 1) {
+            return $this->reply('I cannot diagnose a condition or prescribe treatment. Please consult a qualified health professional; seek urgent care for serious or worsening symptoms.', 'general');
+        }
 
         if ($this->isGreeting($normalized)) {
             return $this->reply($this->isTagalogMessage($normalized)
@@ -95,7 +240,12 @@ class DatabaseAssistantController extends Controller
                     .'senior citizens, maternal care, child health, health visits, '
                     .'immunizations, medical inventory, schedules, announcements, '
                     .'staff accounts and database summaries. '
-                    .'Available information depends on your account permissions.');
+                    .'Available information depends on your account permissions.', 'general');
+        }
+
+        $usageGuidance = $this->websiteUsageGuidance($normalized);
+        if ($usageGuidance !== null) {
+            return $usageGuidance;
         }
 
         if (
@@ -116,7 +266,7 @@ class DatabaseAssistantController extends Controller
                 .'Examples: “How many residents are registered?”, “May schedule '
                 .'ba this week?”, or “Which medicines are expiring soon?” '
                 .'Clinical records and inventory are available only to roles '
-                .'authorized by the relevant system pages.');
+                .'authorized by the relevant system pages.', 'general');
         }
 
         /*
@@ -126,6 +276,52 @@ class DatabaseAssistantController extends Controller
         */
 
         try {
+            $clinicalCounts = [
+                'count individual health records' => ['health_records', 'individual health records'],
+                'count immunization records' => ['immunizations', 'immunization records'],
+                'count maternal care records' => ['maternal_cares', 'maternal care records'],
+                'count child health records' => ['child_healths', 'child health records'],
+            ];
+            if (isset($clinicalCounts[$normalized])) {
+                if (! $this->canViewClinicalRecords()) {
+                    return $this->reply('Clinical records are available only to authorized health personnel.', 'unsupported');
+                }
+
+                [$table, $label] = $clinicalCounts[$normalized];
+                if (! Schema::hasTable($table)) {
+                    return $this->reply('The requested records are not available in the current database schema.', 'unsupported');
+                }
+
+                $count = $this->runReadQuery(fn () => DB::table($table)->count());
+
+                return $this->reply("There are {$count} {$label}.", 'database', [
+                    'result_count' => $count,
+                    'metric' => ['label' => ucfirst($label), 'value' => $count],
+                    'summary' => 'Current database records.',
+                ]);
+            }
+
+            if (preg_match('/^group (all|active|inactive) residents by household$/', $normalized, $group) === 1) {
+                $query = DB::table('residents')
+                    ->leftJoin('households', 'residents.household_id', '=', 'households.id')
+                    ->select('households.household_code')
+                    ->selectRaw('COUNT(residents.id) as total')
+                    ->groupBy('households.id', 'households.household_code')
+                    ->orderBy('households.household_code');
+                if ($group[1] !== 'all') {
+                    $query->where('residents.status', ucfirst($group[1]));
+                }
+                $rows = $this->runReadQuery(fn () => $query->limit(self::MAX_QUERY_ROWS)->get())
+                    ->map(fn ($row) => ['household' => $row->household_code ?? 'No linked household', 'residents' => $row->total])
+                    ->all();
+
+                return $this->reply(
+                    $rows === [] ? 'No matching residents were found.' : 'Residents grouped by household (showing up to '.self::MAX_QUERY_ROWS.').',
+                    'database',
+                    ['columns' => ['household', 'residents'], 'data' => $rows, 'result_count' => count($rows)]
+                );
+            }
+
             if ($this->isHouseholdMembershipQuestion($normalized)) {
                 return $this->householdMembershipResponse(
                     $normalized,
@@ -133,15 +329,41 @@ class DatabaseAssistantController extends Controller
                 );
             }
 
+            if ($normalized !== 'count residents with health visits'
+                && preg_match('/\b(health[\s-]*visits?|visits?|pagbisita)\b/', $normalized) === 1
+                && preg_match('/\b(how many|count|number of|total|ilan|ilang|pila)\b/', $normalized) === 1
+                && ! $this->isHealthVisitCountQuestion($normalized)) {
+                return $this->answerFlexibleSafely($message);
+            }
+
+            if ($this->isHouseholdCountQuestion($normalized)
+                && preg_match('/\b(active|inactive|purok|with|without|where|before|after|today|yesterday|this week|last week|this month|last month|this year|last year|\d{4})\b|\bin (?!the database\b|our barangay\b|the barangay\b)/', $normalized) === 1) {
+                return $this->answerFlexibleSafely($message);
+            }
+
+            if (preg_match('/\b(senior citizens?|seniors?|elderly residents?|older adults|matatanda)\b/', $normalized) === 1
+                && ($this->hasUnsupportedResidentFilter($normalized)
+                    || preg_match('/\b(active|inactive)\b/', $normalized) === 1)) {
+                return $this->answerFlexibleSafely($message);
+            }
+
+            if ($normalized !== 'count residents with health visits'
+                && preg_match('/\b(residents?|residente|people)\b/', $normalized) === 1
+                && $this->hasUnsupportedResidentFilter($normalized)
+                && (preg_match('/\b(how many|count|number of|total|ilan|ilang)\b/', $normalized) === 1
+                    || preg_match('/\b(list|show|display)\s+(?:me\s+)?(?:(?:the|all|active|inactive|female|male|pregnant|vaccinated)\s+){0,3}residents\b/', $normalized) === 1)) {
+                return $this->answerFlexibleDatabaseQuestion($message);
+            }
+
             if ($this->isResidentNameListQuestion($normalized)) {
-                return $this->residentNamesResponse();
+                return $this->residentNamesResponse($normalized);
             }
 
             if ($this->isSeniorCitizenCountQuestion($normalized)) {
                 if (! $this->canViewClinicalRecords()) {
                     return $this->reply(
                         'Senior citizen statistics are available only to '
-                        .'authorized health personnel.'
+                        .'authorized health personnel.', 'unsupported'
                     );
                 }
 
@@ -153,21 +375,47 @@ class DatabaseAssistantController extends Controller
                     : 'There '.($total === 1 ? 'is' : 'are')
                         ." {$total} registered senior citizen"
                         .($total === 1 ? '' : 's')
-                        ." in the database.\n\nSource: senior_citizens table.");
+                        ." in the database.\n\nSource: senior_citizens table.", 'database', [
+                            'result_count' => $total,
+                            'metric' => ['label' => 'Registered senior citizens', 'value' => $total],
+                            'summary' => 'Source: senior_citizens table.',
+                        ]);
             }
 
             if ($this->isSeniorCitizenListQuestion($normalized)) {
                 if (! $this->canViewClinicalRecords()) {
                     return $this->reply(
                         'Senior citizen records are available only to '
-                        .'authorized health personnel.'
+                        .'authorized health personnel.', 'unsupported'
                     );
                 }
 
                 return $this->seniorCitizenListResponse();
             }
 
+            if ($normalized === 'count residents with health visits') {
+                if (! $this->canViewClinicalRecords()) {
+                    return $this->reply('Health visit statistics are available only to authorized health personnel.', 'unsupported');
+                }
+                if (! Schema::hasTable('health_visits')) {
+                    return $this->reply('Health visit records are not available in the current database schema.', 'unsupported');
+                }
+
+                $count = HealthVisit::query()->distinct()->count('resident_id');
+
+                return $this->reply("There are {$count} residents with health visits.", 'database', ['result_count' => $count]);
+            }
+
             if ($this->isResidentCountQuestion($normalized)) {
+                if (preg_match('/\b(active|inactive)\b/', $normalized, $status) === 1) {
+                    $count = Resident::where('status', ucfirst($status[1]))->count();
+
+                    return $this->reply("Registered {$status[1]} residents: {$count}.", 'database', [
+                        'result_count' => $count,
+                        'metric' => ['label' => "Registered {$status[1]} residents", 'value' => $count],
+                        'summary' => 'Source: residents table.',
+                    ]);
+                }
                 $total = Resident::count();
 
                 $active = Resident::whereRaw(
@@ -188,7 +436,13 @@ class DatabaseAssistantController extends Controller
                     : "Registered residents: {$total}\n"
                         ."Active residents: {$active}\n"
                         ."Inactive residents: {$inactive}\n\n"
-                        .'Source: residents table.');
+                        .'Source: residents table.', 'database', [
+                            'result_count' => $total,
+                            'metric' => ['label' => 'Registered residents', 'value' => $total],
+                            'summary' => $this->isTagalogMessage($normalized)
+                                ? "Aktibo: {$active}\nHindi aktibo: {$inactive}"
+                                : "Active residents: {$active}\nInactive residents: {$inactive}",
+                        ]);
             }
 
             if ($this->isHouseholdCountQuestion($normalized)) {
@@ -198,7 +452,11 @@ class DatabaseAssistantController extends Controller
                     ? "May {$total} na nakarehistrong sambahayan.\n\n"
                         .'Pinagmulan: households table.'
                     : "There are {$total} registered household record(s).\n\n"
-                        .'Source: households table.');
+                        .'Source: households table.', 'database', [
+                            'result_count' => $total,
+                            'metric' => ['label' => 'Registered households', 'value' => $total],
+                            'summary' => 'Source: households table.',
+                        ]);
             }
 
             if ($this->isHouseholdListQuestion($normalized)) {
@@ -209,7 +467,7 @@ class DatabaseAssistantController extends Controller
                 if (auth()->user()?->role !== 'System Administrator') {
                     return $this->reply(
                         'Staff account statistics are available only to the '
-                        .'System Administrator.'
+                        .'System Administrator.', 'unsupported'
                     );
                 }
 
@@ -239,17 +497,46 @@ class DatabaseAssistantController extends Controller
                 );
             }
 
+            if (preg_match('/^list (immunization|child health|maternal registration|maternal prenatal visit) records from last month$/', $normalized, $recordType) === 1) {
+                if (! $this->canViewClinicalRecords()) {
+                    return $this->reply('Clinical records are available only to authorized health personnel.', 'unsupported');
+                }
+                [$table, $dateColumn] = match ($recordType[1]) {
+                    'immunization' => ['immunizations', 'date_administered'],
+                    'child health' => ['child_healths', 'assessment_date'],
+                    'maternal registration' => ['maternal_cares', 'created_at'],
+                    'maternal prenatal visit' => ['maternal_cares', 'last_prenatal_visit'],
+                };
+                if (! Schema::hasTable($table) || ! Schema::hasColumn($table, $dateColumn)) {
+                    return $this->reply('The requested records are not available in the current database schema.', 'unsupported');
+                }
+                $start = Carbon::today()->subMonthNoOverflow()->startOfMonth();
+                $rows = $this->runReadQuery(fn () => DB::table($table)
+                    ->where($dateColumn, '>=', $start->toDateString())
+                    ->where($dateColumn, '<', $start->copy()->addMonth()->toDateString())
+                    ->orderByDesc($dateColumn)
+                    ->limit(self::MAX_QUERY_ROWS)
+                    ->get(['id', $dateColumn]))
+                    ->map(fn ($row) => ['record_id' => $row->id, 'date' => Carbon::parse($row->{$dateColumn})->toDateString()])
+                    ->all();
+
+                return $this->reply(
+                    $rows === [] ? 'No matching records were found for last month.' : ucfirst($recordType[1]).' records from last month (showing up to '.self::MAX_QUERY_ROWS.').',
+                    'database',
+                    ['columns' => ['record_id', 'date'], 'data' => $rows, 'result_count' => count($rows)]
+                );
+            }
+
             if ($this->isHealthVisitCountQuestion($normalized)) {
                 if (! $this->canViewClinicalRecords()) {
                     return $this->reply(
                         'Health visit statistics are available only to '
-                        .'authorized health personnel.'
+                        .'authorized health personnel.', 'unsupported'
                     );
                 }
-
                 if (! Schema::hasTable('health_visits')) {
                     return $this->reply(
-                        'Health visit records are not available in the current database schema.'
+                        'Health visit records are not available in the current database schema.', 'unsupported'
                     );
                 }
 
@@ -266,7 +553,64 @@ class DatabaseAssistantController extends Controller
                 return $this->reply(
                     "There are {$count} health visit record(s)"
                     .$this->dateRangeDescription($normalized)
-                    .".\n\nSource: health_visits table."
+                    .".\n\nSource: health_visits table.", 'database', [
+                        'result_count' => $count,
+                        'metric' => ['label' => 'Health visits'.$this->dateRangeDescription($normalized), 'value' => $count],
+                        'summary' => 'Source: health_visits table.',
+                    ]
+                );
+            }
+
+            if (preg_match('/^(?:list|show|display)(?: me)?(?: the)? health visits (?:from |for )?(today|this week|this month|last month|from \d{4}-\d{2}-\d{2} to \d{4}-\d{2}-\d{2})[?.! ]*$/', $normalized, $visitRange) === 1) {
+                if (! $this->canViewClinicalRecords()) {
+                    return $this->reply('Health visit records are available only to authorized health personnel.', 'unsupported');
+                }
+                if (! Schema::hasTable('health_visits')) {
+                    return $this->reply('Health visit records are not available in the current database schema.', 'unsupported');
+                }
+                $query = HealthVisit::query();
+                if (preg_match('/from (\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})/', $visitRange[1], $dates) === 1) {
+                    if (! $this->isValidDate($dates[1]) || ! $this->isValidDate($dates[2]) || $dates[1] > $dates[2]) {
+                        return $this->reply('Please provide a valid start and end date.', 'error');
+                    }
+                    $query->whereBetween('visit_date', [
+                        Carbon::parse($dates[1])->startOfDay(),
+                        Carbon::parse($dates[2])->endOfDay(),
+                    ]);
+                } else {
+                    $this->applyDateRangeToQuery($query, $normalized, 'visit_date');
+                }
+                $visits = $query->orderByDesc('visit_date')->limit(self::MAX_QUERY_ROWS)->get(['visit_date', 'visit_type']);
+                $rows = $visits->map(fn (HealthVisit $visit) => [
+                    'date' => $visit->visit_date->format('Y-m-d H:i'),
+                    'type' => $visit->visit_type,
+                ])->all();
+
+                return $this->reply(
+                    $visits->isEmpty()
+                        ? 'No matching health visits were found.'
+                        : 'Health visits '.$visitRange[1].' (showing up to '.self::MAX_QUERY_ROWS.').',
+                    'database',
+                    ['columns' => ['date', 'type'], 'data' => $rows, 'result_count' => count($rows)]
+                );
+            }
+
+            if (preg_match('/\b(low stock|low on stock|running low|out of stock)\b/', $normalized) === 1
+                && preg_match('/\b(medicines?|medications?|inventory|supplies|items|gamot)\b/', $normalized) === 1) {
+                if (! $this->canViewMedicalInventory()) {
+                    return $this->reply('Medical inventory information is available only to authorized health personnel.', 'unsupported');
+                }
+                $query = MedicalInventory::query()->where('quantity', '<=', 10);
+                if (str_contains($normalized, 'out of stock')) {
+                    $query->where('quantity', '<=', 0);
+                }
+                $items = $query->orderBy('quantity')->limit(self::MAX_QUERY_ROWS)->get(['medicine_name', 'quantity']);
+                $rows = $items->map(fn (MedicalInventory $item) => ['medicine' => $item->medicine_name, 'quantity' => $item->quantity])->all();
+
+                return $this->reply(
+                    $rows === [] ? 'No matching inventory items were found.' : 'Matching inventory items (low-stock threshold: 10 units; showing up to '.self::MAX_QUERY_ROWS.').',
+                    'database',
+                    ['columns' => ['medicine', 'quantity'], 'data' => $rows, 'result_count' => count($rows)]
                 );
             }
 
@@ -274,7 +618,7 @@ class DatabaseAssistantController extends Controller
                 if (! $this->canViewMedicalInventory()) {
                     return $this->reply(
                         'Medical inventory information is available only to '
-                        .'authorized health personnel.'
+                        .'authorized health personnel.', 'unsupported'
                     );
                 }
 
@@ -288,7 +632,7 @@ class DatabaseAssistantController extends Controller
                 if (! $this->canViewMedicalInventory()) {
                     return $this->reply(
                         'Medical inventory information is available only to '
-                        .'authorized health personnel.'
+                        .'authorized health personnel.', 'unsupported'
                     );
                 }
 
@@ -302,7 +646,7 @@ class DatabaseAssistantController extends Controller
                 if (! $this->canViewMedicalInventory()) {
                     return $this->reply(
                         'Medical inventory information is available only to '
-                        .'authorized health personnel.'
+                        .'authorized health personnel.', 'unsupported'
                     );
                 }
 
@@ -325,6 +669,14 @@ class DatabaseAssistantController extends Controller
                 );
             }
 
+            if (preg_match('/\b(announcements?|anunsyo|abiso)\b/', $normalized) === 1
+                && preg_match('/\b(how many|count|number of|total|ilan|ilang)\b/', $normalized) === 1
+                && preg_match('/\b(published|nailathala|nailathalang)\b/', $normalized) === 1) {
+                $count = Announcement::query()->whereRaw('LOWER(status) = ?', ['published'])->count();
+
+                return $this->reply("Published announcements: {$count}.", 'database', ['result_count' => $count]);
+            }
+
             if ($this->isAnnouncementQuestion($normalized)) {
                 return $this->announcementsResponse(
                     $this->isTagalogMessage($normalized)
@@ -345,7 +697,7 @@ class DatabaseAssistantController extends Controller
 
             return $this->reply(
                 'I could not read the requested records right now. '
-                .'No result was assumed; please try again shortly.'
+                .'No result was assumed; please try again shortly.', 'error'
             );
         }
 
@@ -355,12 +707,13 @@ class DatabaseAssistantController extends Controller
         |--------------------------------------------------------------------------
         */
 
-        try {
-            $answer = $this->answerFlexibleDatabaseQuestion($message);
+        return $this->answerFlexibleSafely($message);
+    }
 
-            if ($answer !== null) {
-                return $this->reply($answer);
-            }
+    private function answerFlexibleSafely(string $message): JsonResponse
+    {
+        try {
+            return $this->answerFlexibleDatabaseQuestion($message);
         } catch (QueryException $exception) {
             Log::error('Database assistant query failed.', [
                 'exception' => get_class($exception),
@@ -368,14 +721,10 @@ class DatabaseAssistantController extends Controller
 
             return $this->reply(
                 'I could not safely complete that database query. '
-                .'Please try a more specific question.'
+                .'Please try a more specific question.', 'error'
             );
         }
 
-        return $this->reply(
-            'I could not find a safe answer. Try asking about a supported '
-            .'database module or a general health education topic.'
-        );
     }
 
     /*
@@ -405,6 +754,7 @@ class DatabaseAssistantController extends Controller
         return $mentionsResidents
             && $asksForList
             && ! $asksForCount
+            && ! $this->hasUnsupportedResidentFilter($message)
             && preg_match('/\b(households?|sambahayan)\b/', $message) !== 1
             && preg_match(
                 '/\b(health visits?|health records?|immunizations?|maternal care|'
@@ -414,8 +764,9 @@ class DatabaseAssistantController extends Controller
             && preg_match('/\b(records?|profile|information|details)\b/', $message) !== 1;
     }
 
-    private function residentNamesResponse(): JsonResponse
+    private function residentNamesResponse(string $message): JsonResponse
     {
+        $status = preg_match('/\b(active|inactive)\b/', $message, $matches) === 1 ? $matches[1] : null;
         $residents = Resident::query()
             ->select([
                 'id',
@@ -424,15 +775,14 @@ class DatabaseAssistantController extends Controller
                 'last_name',
                 'suffix',
             ])
+            ->when($status !== null, fn ($query) => $query->where('status', ucfirst($status)))
             ->orderBy('last_name')
             ->orderBy('first_name')
             ->limit(500)
             ->get();
 
         if ($residents->isEmpty()) {
-            return $this->reply(
-                'There are currently no registered residents in the database.'
-            );
+            return $this->reply('No matching registered residents were found.');
         }
 
         $lines = $residents->values()->map(
@@ -442,7 +792,7 @@ class DatabaseAssistantController extends Controller
         );
 
         return $this->reply(
-            "REGISTERED RESIDENTS\n"
+            'REGISTERED '.($status ? strtoupper($status).' ' : '')."RESIDENTS\n"
             ."Total shown: {$residents->count()}\n\n"
             .$lines->implode("\n")
             ."\n\nSource: residents table."
@@ -450,7 +800,12 @@ class DatabaseAssistantController extends Controller
                 $residents->count() === 500
                     ? "\nShowing up to 500 records."
                     : ''
-            )
+            ), 'database', [
+                'summary' => 'Registered '.($status ? $status.' ' : '').'residents (showing up to 500).',
+                'columns' => ['name'],
+                'data' => $residents->map(fn (Resident $resident) => ['name' => $this->residentName($resident)])->all(),
+                'result_count' => $residents->count(),
+            ]
         );
     }
 
@@ -970,12 +1325,12 @@ class DatabaseAssistantController extends Controller
     |--------------------------------------------------------------------------
     */
 
-    private function answerFlexibleDatabaseQuestion(string $message): ?string
+    private function answerFlexibleDatabaseQuestion(string $message): JsonResponse
     {
         $schema = $this->getPermittedSchema();
 
         if (empty($schema['tables'])) {
-            return 'No database tables are available to your account.';
+            return $this->reply('No database tables are available to your account.', 'unsupported');
         }
 
         $plannerPrompt = <<<'PROMPT'
@@ -1022,6 +1377,13 @@ Never perform write operations.
 Never request secrets, passwords, or tokens.
 Do not return all records unless the user clearly requests a list.
 For a person's full name, use all meaningful name tokens in the search.
+Preserve all conditions and date ranges supplied by the user. If a necessary
+condition or date cannot be determined, ask for clarification instead of
+returning an unfiltered query.
+If the question is ambiguous or lacks information needed to build a query,
+return {"type":"clarification"} instead of guessing or inventing a filter.
+For questions about how to use the website, return {"type":"unsupported"};
+verified website instructions are provided separately.
 For general help, health education, or greetings, return
 {"type":"general","answer":"..."} and answer in the user's language.
 For health education, provide general information only, do not diagnose or
@@ -1034,6 +1396,7 @@ PROMPT;
             [
                 'role' => 'system',
                 'content' => $plannerPrompt
+                    ."\n\nCurrent date in the application's timezone: ".Carbon::today()->toDateString()
                     ."\n\nPermitted database schema:\n"
                     .json_encode(
                         $schema,
@@ -1044,39 +1407,58 @@ PROMPT;
         ], true);
 
         if ($planText === null) {
-            return 'The local AI assistant is temporarily unavailable. '
+            return $this->reply('The local AI assistant is temporarily unavailable. '
                 .'Please try again shortly, or ask a database question using '
-                .'a supported module.';
+                .'a supported module.', 'error');
         }
 
         $plan = $this->decodeJsonObject($planText);
 
         if (! is_array($plan)) {
-            return 'I could not safely interpret that database question. '
-                .'Please try asking it more specifically.';
+            Log::warning('Ollama assistant returned invalid JSON.');
+
+            return $this->reply('I could not safely interpret that database question. '
+                .'Please try asking it more specifically.', 'error');
         }
 
-        $type = $plan['type'] ?? 'general';
+        $type = $plan['type'] ?? null;
 
         if ($type === 'general') {
+            if ($this->looksLikeDatabaseRequest($message)) {
+                return $this->reply('I could not verify a database result for that question. Please try asking it more specifically.', 'error');
+            }
+
             $answer = $plan['answer'] ?? null;
 
             return is_string($answer) && trim($answer) !== ''
-                ? trim($answer)
-                : 'I could not safely interpret that question. Please ask '
+                ? $this->reply(trim($answer), 'general')
+                : $this->reply('I could not safely interpret that question. Please ask '
                     .'about a supported database module or a general health '
-                    .'education topic.';
+                    .'education topic.', 'error');
         }
 
         if ($type === 'unsupported') {
-            return 'That information is not available through the assistant. '
+            return $this->reply('That information is not available through the assistant. '
                 .'Try asking about residents, households, schedules, '
                 .'announcements, inventory, or records your '
-                .'role is authorized to view.';
+                .'role is authorized to view.', 'unsupported');
+        }
+
+        if ($type === 'clarification' && array_keys($plan) === ['type']) {
+            return $this->clarificationResponse('model_clarification');
         }
 
         if ($type !== 'database') {
-            return 'I could not determine how to retrieve that information safely.';
+            return $this->reply('I could not determine how to retrieve that information safely.', 'error');
+        }
+
+        if (array_diff(array_keys($plan), ['type', 'table', 'select', 'joins', 'filters', 'order_by', 'limit', 'aggregate']) !== []) {
+            return $this->reply('I could not safely run that database query. Please try a more specific question.', 'error');
+        }
+
+        if ((! isset($plan['filters']) || $plan['filters'] === [])
+            && preg_match('/\b(today|yesterday|this week|last week|this month|last month|this year|last year)\b/i', $message) === 1) {
+            return $this->reply('I could not verify the requested date filter. Please try a more specific question.', 'error');
         }
 
         $result = $this->executeValidatedQueryPlan($plan, $schema);
@@ -1086,22 +1468,26 @@ PROMPT;
                 'reason' => $result['error'],
             ]);
 
-            return 'I could not safely run that database query. '
-                .'Please try a more specific question.';
+            return $this->reply('I could not safely run that database query. '
+                .'Please try a more specific question.', 'error');
         }
 
         if (! empty($result['aggregate'])) {
-            return "Database query result:\n"
+            return $this->reply("Database query result:\n"
                 .($result['data']['label'] ?? 'Result')
                 .': '
                 .($result['data']['value'] ?? 'No result')
-                ."\n\nSource: Current database records.";
+                ."\n\nSource: Current database records.", 'database', [
+                    'data' => $result['data'],
+                    'metric' => $result['data'],
+                    'summary' => 'Database query result.',
+                ]);
         }
 
         $rows = $result['data'];
 
         if ($rows->isEmpty()) {
-            return 'No matching records were found in the available database tables.';
+            return $this->reply('No matching records were found in the available database tables.', 'database', ['data' => [], 'result_count' => 0]);
         }
 
         $lines = $rows->map(function ($row): string {
@@ -1119,8 +1505,15 @@ PROMPT;
             return '- '.implode("\n  ", $fields);
         });
 
-        return "DATABASE RESULTS (current records)\n\n"
-            .$lines->implode("\n\n");
+        $tableRows = $rows->map(fn ($row) => (array) $row)->all();
+
+        return $this->reply("DATABASE RESULTS (current records)\n\n"
+            .$lines->implode("\n\n"), 'database', [
+                'summary' => 'Database results (showing up to '.self::MAX_QUERY_ROWS.').',
+                'columns' => array_keys($tableRows[0]),
+                'data' => $tableRows,
+                'result_count' => $rows->count(),
+            ]);
     }
 
     private function getPermittedSchema(): array
@@ -1478,7 +1871,7 @@ PROMPT;
                 'aggregate' => true,
                 'data' => [
                     'label' => ucfirst($function).' of '.$column,
-                    'value' => $value ?? 0,
+                    'value' => $value,
                 ],
             ];
         }
@@ -1898,6 +2291,227 @@ PROMPT;
     |--------------------------------------------------------------------------
     */
 
+    private function looksLikeDatabaseRequest(string $message): bool
+    {
+        return preg_match('/\b(residents?|households?|patients?|records?|visits?|immunizations?|maternal care|child health|senior citizens?|inventory|medicines?|announcements?|events?|staff|accounts?)\b/i', $message) === 1
+            && preg_match('/\b(how many|count|number of|total|list|show|registered|database|ilan|ilang|bilang)\b/i', $message) === 1;
+    }
+
+    private function websiteUsageGuidance(string $message): ?JsonResponse
+    {
+        if (preg_match('/^(how (?:do i|can i|to)|where can i|what is the purpose of)\b/', $message) !== 1) {
+            return null;
+        }
+
+        if (preg_match('/\b(resident|residents)\b/', $message) === 1) {
+            if (preg_match('/\b(register|add|create)\b/', $message) === 1) {
+                return $this->reply('Open the Add Resident form, complete the required details and household information, then select Save Resident.', 'general');
+            }
+            if (preg_match('/\b(access|find|view|search)\b/', $message) === 1) {
+                return $this->reply('Open Residents from the navigation, use the search or filters, and select the resident to view the record.', 'general');
+            }
+        }
+
+        if (preg_match('/\bhouseholds?\b/', $message) === 1) {
+            if (str_starts_with($message, 'what is the purpose of')) {
+                return $this->reply('The Households module organizes household records and the residents linked to each household.', 'general');
+            }
+            if (preg_match('/\b(add|create|register)\b/', $message) === 1) {
+                return $this->reply('Open Households, select Add Household, complete the required information, and select Save Household.', 'general');
+            }
+        }
+
+        if (preg_match('/\bhealth visits?\b/', $message) === 1
+            && preg_match('/\b(record|add|create)\b/', $message) === 1) {
+            return $this->reply('Open Health Visits, select Record Health Visit, choose a resident, complete the required visit details, and select Save Health Visit.', 'general');
+        }
+
+        if (preg_match('/\b(medicine|medicines|inventory)\b/', $message) === 1
+            && preg_match('/\b(expiry|expiration|expire|expiring)\b/', $message) === 1) {
+            if (! $this->canViewMedicalInventory()) {
+                return $this->reply('Medical inventory is available only to authorized health personnel.', 'unsupported');
+            }
+
+            return $this->reply('Open Medical Inventory and check the Expiry Date and Expiry Status columns for each item.', 'general');
+        }
+
+        if (preg_match('/\bannouncements?\b/', $message) === 1
+            && preg_match('/\b(publish|create|add)\b/', $message) === 1) {
+            return $this->reply('Open Announcements, select New Announcement, complete the announcement and audience details, then select Publish Announcement. Publishing does not send SMS messages.', 'general');
+        }
+
+        if (preg_match('/\b(website|system|module)\b/', $message) === 1) {
+            return $this->reply('I do not have verified instructions for that system task. Please check the relevant module or ask an administrator.', 'unsupported');
+        }
+
+        return null;
+    }
+
+    private function clarificationFor(string $message): ?string
+    {
+        $message = rtrim($message, '?.! ');
+
+        if (preg_match('/^(how many|count|total|ilan|ilang) (patients?|pasyente)( do we have| are there)?$/u', $message) === 1) {
+            return 'patients';
+        }
+        if (preg_match('/^(?:(?:can|could) you tell me )?(?:how many|count(?: all)?|total(?: number of)?|(?:what is )?the (?:total )?(?:number|count) of|ilan|ilang(?: ang)?) (?:the |all )?(?:health|medical) records(?: do we have| are there| in the database)?$/', $message) === 1) {
+            return 'clinical_record_count';
+        }
+        if (preg_match('/^(show|show me|list|display) (the )?(senior|senior citizen) (records|information)$/', $message) === 1) {
+            return 'seniors';
+        }
+        if (preg_match('/^(show|show me|list|display) (me )?(the )?(recent )?health visits$/', $message) === 1
+            && str_contains($message, 'recent')) {
+            return 'visit_date';
+        }
+        if (preg_match('/^(show|show me|list|display) (the )?records (from|for) last month$/', $message) === 1) {
+            return 'record_type';
+        }
+        if (preg_match('/^(show|show me|list|display) (me )?(the )?residents$/', $message) === 1) {
+            return 'residents';
+        }
+
+        return null;
+    }
+
+    private function clarificationResponse(string $pending, ?string $prompt = null): JsonResponse
+    {
+        [$question, $choices] = match ($pending) {
+            'patients' => ['Do you mean all registered residents or residents with health visits?', ['All registered residents', 'Residents with health visits']],
+            'seniors' => ['Would you like a count or a list of senior citizens?', ['Total count', 'List of senior citizens']],
+            'visit_date' => ['What date range would you like to check?', ['Today', 'This week', 'This month', 'Custom date range']],
+            'visit_custom_date' => ['Enter the start and end dates as YYYY-MM-DD to YYYY-MM-DD.', []],
+            'record_type' => ['Which records would you like to see?', ['Health visits', 'Immunization records', 'Maternal care records', 'Child health records']],
+            'clinical_record_count' => ['Which type of record would you like to count?', ['Individual health records', 'Health visits', 'Immunization records', 'Maternal care records', 'Child health records']],
+            'maternal_date' => ['Which date should be used for maternal care records?', ['Registration date', 'Last prenatal visit']],
+            'residents' => ['Would you like all registered residents or only active residents?', ['All residents', 'Only active residents']],
+            'model_clarification' => ['Could you specify the record type and any filters or dates you mean?', []],
+        };
+
+        return $this->reply($prompt ? $prompt.' '.$question : $question, 'clarification', ['question' => $question, 'choices' => $choices]);
+    }
+
+    private function resolveClarification(string $pending, string $answer): ?string
+    {
+        $answer = trim($answer, " \t\n\r\0\x0B?.!");
+
+        return match ($pending) {
+            'patients' => match (true) {
+                preg_match('/\b(visits?|visited|health center)\b/', $answer) === 1 => 'count residents with health visits',
+                preg_match('/\b(all|registered)\b/', $answer) === 1 => 'how many residents are registered',
+                default => null,
+            },
+            'seniors' => match (true) {
+                preg_match('/\b(count|total|number|how many)\b/', $answer) === 1 => 'how many senior citizens are registered',
+                preg_match('/\b(list|names?|show)\b/', $answer) === 1 => 'list senior citizens',
+                default => null,
+            },
+            'residents' => match (true) {
+                preg_match('/\binactive\b/', $answer) === 1 => 'list inactive residents',
+                preg_match('/\bactive\b/', $answer) === 1 => 'list active residents',
+                preg_match('/\b(all|registered)\b/', $answer) === 1 => 'list all residents',
+                default => null,
+            },
+            'visit_date' => match ($answer) {
+                'today', 'this week', 'this month', 'last month' => 'list health visits '.$answer,
+                'custom', 'custom date range' => '__custom_date__',
+                default => null,
+            },
+            'visit_custom_date' => $this->resolveCustomVisitDates($answer),
+            'record_type' => match (true) {
+                preg_match('/\b(health visits?|visits?)\b/', $answer) === 1 => 'list health visits last month',
+                preg_match('/\bimmunizations?\b/', $answer) === 1 => 'list immunization records from last month',
+                preg_match('/\bmaternal care\b/', $answer) === 1 => '__maternal_date__',
+                preg_match('/\bchild health\b/', $answer) === 1 => 'list child health records from last month',
+                default => null,
+            },
+            'clinical_record_count' => match (preg_replace('/^(?:i mean|i want|count|the)\s+/', '', $answer)) {
+                'individual health records', 'individual records', 'health records', 'medical records' => 'count individual health records',
+                'health visits', 'visits' => 'how many health visits',
+                'immunization records', 'immunizations', 'immunization' => 'count immunization records',
+                'maternal care records', 'maternal care' => 'count maternal care records',
+                'child health records', 'child health' => 'count child health records',
+                default => null,
+            },
+            'maternal_date' => match (true) {
+                preg_match('/\b(registration|created)\b/', $answer) === 1 => 'list maternal registration records from last month',
+                preg_match('/\b(prenatal|visit)\b/', $answer) === 1 => 'list maternal prenatal visit records from last month',
+                default => null,
+            },
+        };
+    }
+
+    private function resolveCustomVisitDates(string $answer): ?string
+    {
+        if (preg_match('/^(\d{4}-\d{2}-\d{2})\s+to\s+(\d{4}-\d{2}-\d{2})$/', $answer, $matches) !== 1
+            || ! $this->isValidDate($matches[1])
+            || ! $this->isValidDate($matches[2])
+            || $matches[1] > $matches[2]) {
+            return null;
+        }
+
+        return "list health visits from {$matches[1]} to {$matches[2]}";
+    }
+
+    private function isValidDate(string $date): bool
+    {
+        [$year, $month, $day] = array_map('intval', explode('-', $date));
+
+        return checkdate($month, $day, $year);
+    }
+
+    private function isIndependentQuestion(string $message): bool
+    {
+        return $this->isGreeting($message)
+            || $this->isGeneralHelpQuestion($message)
+            || preg_match('/^(what|which|who|where|when|why|how|can you|could you|tell me|show me)\b/', $message) === 1
+            || $this->isHouseholdCountQuestion($message)
+            || $this->isResidentCountQuestion($message)
+            || $this->isHealthVisitCountQuestion($message)
+            || $this->isSeniorCitizenCountQuestion($message)
+            || $this->isUpcomingScheduleQuestion($message)
+            || $this->isAnnouncementQuestion($message);
+    }
+
+    private function conversationSubject(string $message): ?string
+    {
+        if ($this->isSeniorCitizenCountQuestion($message) || $this->isSeniorCitizenListQuestion($message)) {
+            return 'seniors';
+        }
+        if ($this->isHealthVisitCountQuestion($message)) {
+            return 'health_visit_count';
+        }
+        if ($this->isResidentCountQuestion($message) || $this->isResidentNameListQuestion($message)) {
+            return 'residents';
+        }
+
+        return null;
+    }
+
+    private function resolveFollowUp(array $context, string $message): ?string
+    {
+        $message = trim($message, " \t\n\r\0\x0B?.!");
+
+        if (($context['subject'] ?? null) === 'seniors'
+            && preg_match('/^(show|list|give me) (me )?(their |the )?(names|list)$/', $message) === 1) {
+            return 'list senior citizens';
+        }
+        if (($context['subject'] ?? null) === 'health_visit_count'
+            && preg_match('/^(what|how) about (today|yesterday|this week|this month|last month|this year|last year)$/', $message, $matches) === 1) {
+            return 'how many health visits '.$matches[2];
+        }
+        if (($context['subject'] ?? null) === 'residents'
+            && preg_match('/^(group|group them|group residents) by household$/', $message) === 1) {
+            return 'group '.($context['status'] ?? 'all').' residents by household';
+        }
+        if (($context['subject'] ?? null) === 'residents'
+            && preg_match('/^(only |show |list )?(active|inactive)( residents)?$/', $message, $matches) === 1) {
+            return 'list '.$matches[2].' residents';
+        }
+
+        return null;
+    }
+
     private function isGreeting(string $message): bool
     {
         return $this->matchesConfiguredIntent($message, 'greeting')
@@ -1952,8 +2566,13 @@ PROMPT;
 
     private function isHealthVisitCountQuestion(string $message): bool
     {
-        return preg_match('/\b(health[\s-]*visits?|visits?|pagbisita)\b/', $message) === 1
-            && preg_match('/\b(how many|count|number of|total|ilan|ilang|pila)\b/', $message) === 1;
+        return preg_match(
+            '/^(?:how many|count(?: all)?|total(?: number of)?|(?:what is )?the (?:total )?number of|ilan(?:g)?(?: ang)?|pila(?: ka)?) '
+            .'(?:the |all )?(?:health[\s-]*)?(?:visits?|pagbisita)'
+            .'(?: (?:happened|occurred|were recorded|are recorded|are there|do we have))?'
+            .'(?: (?:today|yesterday|this week|this month|last month|this year|last year))?[?.! ]*$/u',
+            $message
+        ) === 1;
     }
 
     private function isResidentCountQuestion(string $message): bool
@@ -1961,11 +2580,25 @@ PROMPT;
         return (
             $this->matchesConfiguredIntent($message, 'count_residents')
             || (
-                preg_match('/\bresidents?\b/', $message) === 1
-                && preg_match('/\b(how many|count|number of|total)\b/', $message) === 1
+                (preg_match('/\b(residents?|residente)\b/', $message) === 1
+                    || preg_match('/\b(registered people|people (?:(?:are )?currently |are )?registered)\b/', $message) === 1)
+                && preg_match('/\b(how many|count|number of|total|ilan|ilang|bilang)\b/', $message) === 1
             )
         )
+            && ! $this->hasUnsupportedResidentFilter($message)
             && ! $this->isResidentProfileQuestion($message);
+    }
+
+    private function hasUnsupportedResidentFilter(string $message): bool
+    {
+        return preg_match(
+            '/\b(pregnant|pregnancy|diabet\w*|hypertens\w*|vaccinat\w*|immuniz\w*|'
+            .'diagnos\w*|condition\w*|age[ds]?|older|younger|male|female|men|women|children|'
+            .'purok|with|without|where|before|after|since|during|visited|visits?|last week|this week|last month|this month|'
+            .'last year|this year|today|yesterday|\d{4})\b'
+            .'|\bactive and inactive\b|\binactive and active\b/',
+            $message
+        ) === 1;
     }
 
     private function isHouseholdCountQuestion(string $message): bool
@@ -2230,9 +2863,9 @@ PROMPT;
         );
     }
 
-    private function reply(string $message): JsonResponse
+    private function reply(string $message, string $type = 'database', array $extra = []): JsonResponse
     {
-        return response()->json(['reply' => $message]);
+        return response()->json(array_merge(['type' => $type, 'reply' => $message, 'summary' => $message], $extra));
     }
 
     private function decodeJsonObject(string $content): ?array
@@ -2288,7 +2921,8 @@ PROMPT;
                 $payload['format'] = 'json';
             }
 
-            $response = Http::timeout(90)
+            $response = Http::connectTimeout((int) config('database_assistant.ollama_connect_timeout_seconds', 5))
+                ->timeout((int) config('database_assistant.ollama_timeout_seconds', 90))
                 ->acceptJson()
                 ->post($baseUrl.'/api/chat', $payload);
 
