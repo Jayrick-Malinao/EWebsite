@@ -451,27 +451,7 @@
                 <div class="flex min-w-0 items-center gap-3">
 
                     {{-- Mobile Menu --}}
-                    <button
-                        type="button"
-                        id="mobileMenuButton"
-                        aria-label="Open navigation menu"
-                        class="clay-mobile-menu clay-focus inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl lg:hidden"
-                    >
-                        <svg
-                            class="h-5 w-5"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                            aria-hidden="true"
-                        >
-                            <path
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                stroke-width="1.8"
-                                d="M4 6h16M4 12h16M4 18h16"
-                            />
-                        </svg>
-                    </button>
+                    @include('dashboard.section-menu-button', ['buttonClass' => 'clay-mobile-menu clay-focus'])
 
                     <div class="min-w-0">
 

@@ -16,7 +16,7 @@
 
 @endif
 
-@if (request()->routeIs('admin.dashboard', 'healthworker.dashboard', 'official.dashboard'))
+@if (request()->routeIs('admin.dashboard', 'healthworker.dashboard', 'official.dashboard', 'users.*', 'households.*', 'health-visits.*'))
     <div id="sidebarOverlay" class="fixed inset-0 z-40 hidden bg-slate-900/50 lg:hidden"></div>
 
     <script>

@@ -655,7 +655,11 @@
 
             <div class="clay-header-inner mx-auto flex max-w-7xl items-center justify-between gap-6 px-4 py-4 sm:px-6 lg:px-8">
 
-                <div class="min-w-0">
+                <div class="flex min-w-0 items-center gap-3">
+
+                    @include('dashboard.section-menu-button', ['buttonClass' => 'border border-[#D8E6DF] bg-white text-[#168B70]'])
+
+                    <div class="min-w-0">
 
                     <p class="clay-eyebrow text-xs font-semibold uppercase">
                         Household Management
@@ -665,6 +669,7 @@
                         Edit Household
                     </h1>
 
+                    </div>
 
                 </div>
 

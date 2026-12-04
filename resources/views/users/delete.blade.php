@@ -167,9 +167,11 @@
             {{-- Mobile Menu --}}
             <button
                 type="button"
-                data-sidebar-toggle
+                id="sidebarOpen"
                 class="clay-outline inline-flex h-10 w-10 items-center justify-center rounded-xl text-[#6D817A] transition hover:text-[#164238] lg:hidden"
                 aria-label="Open navigation menu"
+                aria-controls="adminSidebar"
+                aria-expanded="false"
             >
                 <svg
                     xmlns="http://www.w3.org/2000/svg"
@@ -845,34 +847,6 @@
     </div>
 
 </main>
-
-
-{{-- =========================================================
-    MOBILE SIDEBAR TOGGLE
-========================================================== --}}
-<script>
-    document.addEventListener('DOMContentLoaded', function () {
-
-        const toggleButton = document.querySelector('[data-sidebar-toggle]');
-
-        if (!toggleButton) {
-            return;
-        }
-
-        toggleButton.addEventListener('click', function () {
-
-            const sidebar = document.querySelector('aside');
-
-            if (!sidebar) {
-                return;
-            }
-
-            sidebar.classList.toggle('-translate-x-full');
-
-        });
-
-    });
-</script>
 
 
 </body>

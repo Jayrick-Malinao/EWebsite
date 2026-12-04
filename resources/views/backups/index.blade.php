@@ -387,7 +387,7 @@
 
                 <dialog
                     id="backupConfirmation"
-                    class="w-[calc(100%-2rem)] max-w-lg rounded-2xl border border-white/90 bg-[#F5FAF7] p-0 text-[#164238] shadow-[14px_14px_30px_rgba(57,85,75,0.24)] backdrop:bg-[#164238]/40"
+                    class="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-2xl border border-white/90 bg-[#F5FAF7] p-0 text-[#164238] shadow-[14px_14px_30px_rgba(57,85,75,0.24)] backdrop:bg-[#164238]/40"
                     aria-labelledby="backupConfirmationTitle"
                 >
                     <div class="p-6">

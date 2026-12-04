@@ -574,7 +574,9 @@
 
                 <div class="clay-header-inner flex items-center justify-between gap-6 px-4 sm:px-6 lg:px-8">
 
-                    <div class="min-w-0">
+                    <div class="flex min-w-0 items-center gap-3">
+
+                        @include('dashboard.section-menu-button', ['buttonClass' => 'border border-[#D8E6DF] bg-white text-[#168B70]'])
 
                         <h1 class="clay-header-title truncate text-xl font-bold tracking-tight sm:text-2xl">
                             Household Details

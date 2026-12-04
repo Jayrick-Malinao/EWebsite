@@ -433,9 +433,11 @@
                 {{-- Mobile Sidebar Button --}}
                 <button
                     type="button"
-                    onclick="openAdminSidebar()"
+                    id="sidebarOpen"
                     class="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white p-2 text-slate-600 shadow-sm transition hover:bg-slate-50 lg:hidden"
                     aria-label="Open sidebar"
+                    aria-controls="adminSidebar"
+                    aria-expanded="false"
                 >
                     <svg
                         class="h-6 w-6"

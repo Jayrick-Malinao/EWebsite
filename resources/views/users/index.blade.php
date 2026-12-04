@@ -1310,9 +1310,11 @@
                     {{-- Mobile Menu --}}
                     <button
                         type="button"
-                        id="mobileMenuButton"
+                        id="sidebarOpen"
                         class="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:bg-slate-50 hover:text-slate-900 lg:hidden"
                         aria-label="Open navigation menu"
+                        aria-controls="adminSidebar"
+                        aria-expanded="false"
                     >
                         <svg
                             class="h-5 w-5"
