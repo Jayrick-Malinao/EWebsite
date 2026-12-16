@@ -1113,11 +1113,11 @@
                                     type="tel"
                                     name="household_head[contact_number]"
                                     required
-                                    value="{{ \App\Support\PhilippineMobileNumberFormatter::formatForDisplay(old('household_head.contact_number')) }}"
+                                    value="{{ \App\Support\PhilippineMobileNumberFormatter::formatForLocalInput(old('household_head.contact_number')) }}"
                                     data-local-mobile
                                     inputmode="numeric"
-                                    maxlength="13"
-                                    placeholder="09XX-XXXX-XXX"
+                                    maxlength="11"
+                                    placeholder="09171234567"
                                     title="Enter an 11-digit mobile number starting with 09."
                                     class="clay-input mt-2"
                                 >

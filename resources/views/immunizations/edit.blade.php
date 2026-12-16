@@ -595,7 +595,7 @@
                                     name="vaccine_type"
                                     value="{{ old('vaccine_type', $immunization->vaccine_type) }}"
                                     maxlength="255"
-                                    placeholder="e.g. Routine Immunization"
+                                    placeholder="E.g. Routine Immunization"
                                     class="clay-input mt-2 w-full rounded-xl px-4 py-2.5 text-sm outline-none transition"
                                 >
 
@@ -623,7 +623,7 @@
                                     name="dose_number"
                                     value="{{ old('dose_number', $immunization->dose_number) }}"
                                     maxlength="100"
-                                    placeholder="e.g. Dose 1, Dose 2, Booster"
+                                    placeholder="E.g. Dose 1, Dose 2, Booster"
                                     class="clay-input mt-2 w-full rounded-xl px-4 py-2.5 text-sm outline-none transition"
                                 >
 
@@ -710,7 +710,7 @@
                                     name="batch_number"
                                     value="{{ old('batch_number', $immunization->batch_number) }}"
                                     maxlength="255"
-                                    placeholder="e.g. BCG-2026-001"
+                                    placeholder="E.g. BCG-2026-001"
                                     class="clay-input mt-2 w-full rounded-xl px-4 py-2.5 text-sm outline-none transition"
                                 >
 
@@ -787,7 +787,7 @@
                                     name="site_of_administration"
                                     value="{{ old('site_of_administration', $immunization->site_of_administration) }}"
                                     maxlength="255"
-                                    placeholder="e.g. Left upper arm"
+                                    placeholder="E.g. Left upper arm"
                                     class="clay-input mt-2 w-full rounded-xl px-4 py-2.5 text-sm outline-none transition"
                                 >
 

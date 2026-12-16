@@ -15,10 +15,6 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 
     <style>
-        /* =========================================================
-           BARANGAY ESPERANZA — HEALTH RECORD CREATE
-           Government-Style Claymorphism
-        ========================================================== */
 
         :root {
             --primary: #168B70;
@@ -111,12 +107,11 @@
 
         .clay-health-record .clay-top-header {
             min-height: 80px;
-            border-bottom: 1px solid rgba(210, 225, 218, .75) !important;
-            background: rgba(245, 250, 247, .94) !important;
+            border-bottom: 1px solid rgba(255, 255, 255, .70);
+            background: #F5FAF7;
             box-shadow:
-                0 5px 18px rgba(107, 134, 124, .08),
-                inset 0 -1px 0 rgba(255, 255, 255, .85);
-            backdrop-filter: blur(14px);
+                0 3px 12px rgba(107, 134, 124, .10),
+                0 1px 2px rgba(255, 255, 255, .95) inset;
         }
 
         .clay-health-record .clay-mobile-menu {
@@ -139,19 +134,6 @@
             box-shadow:
                 5px 5px 12px rgba(107, 134, 124, .2),
                 -5px -5px 12px rgba(255, 255, 255, .94);
-        }
-
-        .clay-health-record .clay-role-label {
-            color: var(--primary-dark) !important;
-            letter-spacing: .18em;
-        }
-
-        .clay-health-record .clay-header-title {
-            color: var(--text-dark) !important;
-        }
-
-        .clay-health-record .clay-profile {
-            border-color: rgba(210, 225, 218, .75) !important;
         }
 
         .clay-health-record .clay-profile-avatar {
@@ -576,54 +558,50 @@
         ====================================================== --}}
         <header class="clay-top-header sticky top-0 z-30">
 
-            <div class="flex min-h-20 items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
+            <div class="flex min-h-20 items-center justify-between gap-4 px-5 py-4 sm:px-8 lg:px-10">
 
-                {{-- Mobile Menu --}}
-                <button
-                    type="button"
-                    id="mobileMenuButton"
-                    class="clay-mobile-menu flex items-center justify-center lg:hidden"
-                    aria-label="Open navigation"
-                >
-                    <svg
-                        class="h-6 w-6"
-                        viewBox="0 0 24 24"
-                        fill="none"
-                        stroke="currentColor"
-                        stroke-width="1.8"
+                <div class="flex min-w-0 items-center gap-3">
+                    {{-- Mobile Menu --}}
+                    <button
+                        type="button"
+                        id="mobileMenuButton"
+                        class="clay-mobile-menu flex shrink-0 items-center justify-center lg:hidden"
+                        aria-label="Open navigation"
                     >
-                        <path
-                            stroke-linecap="round"
-                            d="M4 6h16M4 12h16M4 18h16"
-                        />
-                    </svg>
-                </button>
+                        <svg
+                            class="h-6 w-6"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            stroke-width="1.8"
+                        >
+                            <path
+                                stroke-linecap="round"
+                                d="M4 6h16M4 12h16M4 18h16"
+                            />
+                        </svg>
+                    </button>
 
-                {{-- Page Title --}}
-                <div class="hidden min-w-0 sm:block">
-                    <p class="clay-role-label text-xs font-semibold uppercase">
-                        {{ auth()->user()->role }}
-                    </p>
+                    <div class="min-w-0">
+                        <p class="truncate text-xs font-bold uppercase tracking-[0.18em] text-[#168B70]">
+                            Health Center Records
+                        </p>
 
-                    <h1 class="clay-header-title mt-1 text-lg font-bold tracking-tight">
-                        Health Records
-                    </h1>
+                        <h1 class="mt-1 truncate text-xl font-bold tracking-tight text-[#164238] sm:text-2xl">
+                            Add Health Record
+                        </h1>
+                    </div>
                 </div>
 
                 {{-- Right Actions --}}
-                <div class="ml-auto flex items-center gap-2 sm:gap-3">
+                <div class="flex shrink-0 items-center gap-3">
 
                     @include('partials.notification-bell')
 
                     {{-- Profile --}}
-                    <div class="clay-profile hidden items-center gap-3 border-l pl-3 sm:flex">
-
-                        <div class="clay-profile-avatar flex h-9 w-9 items-center justify-center rounded-xl text-sm font-bold">
-                            {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
-                        </div>
-
-                        <div class="max-w-40">
-                            <p class="truncate text-sm font-semibold text-[#234E43]">
+                    <div class="hidden items-center gap-3 sm:flex">
+                        <div class="min-w-0 text-right">
+                            <p class="max-w-[180px] truncate text-sm font-bold text-[#164238]">
                                 {{ auth()->user()->name }}
                             </p>
 
@@ -632,6 +610,9 @@
                             </p>
                         </div>
 
+                        <div class="clay-profile-avatar flex h-10 w-10 items-center justify-center rounded-xl text-sm font-bold">
+                            {{ strtoupper(substr(auth()->user()->name, 0, 1)) }}
+                        </div>
                     </div>
 
                 </div>
@@ -918,7 +899,7 @@
                                     id="allergies"
                                     name="allergies"
                                     rows="3"
-                                    placeholder="e.g. Penicillin, peanuts, seafood, or None"
+                                    placeholder="E.g. Penicillin, peanuts, seafood, or None"
                                     class="clay-input resize-y px-4 py-2.5 text-sm"
                                 >{{ old('allergies') }}</textarea>
 
@@ -1188,11 +1169,11 @@
                                     type="tel"
                                     id="emergency_contact_number"
                                     name="emergency_contact_number"
-                                    value="{{ \App\Support\PhilippineMobileNumberFormatter::formatForDisplay(old('emergency_contact_number')) }}"
+                                    value="{{ \App\Support\PhilippineMobileNumberFormatter::formatForLocalInput(old('emergency_contact_number')) }}"
                                     data-local-mobile
                                     inputmode="numeric"
-                                    maxlength="13"
-                                    placeholder="09XX-XXXX-XXX"
+                                    maxlength="11"
+                                    placeholder="09171234567"
                                     title="Enter an 11-digit mobile number starting with 09."
                                     class="clay-input px-4 py-2.5 text-sm"
                                 >

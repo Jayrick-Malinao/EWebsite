@@ -2,14 +2,127 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\SendAnnouncementSms;
+use App\Models\Announcement;
+use App\Models\HealthVisit;
+use App\Models\Household;
+use App\Models\Resident;
+use App\Models\SeniorCitizen;
+use App\Models\User;
 use App\Services\UniSmsService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Mockery;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\TestCase;
 
 class UniSmsTest extends TestCase
 {
+    use RefreshDatabase;
+
+    #[TestWith(['specific', '09171234567'])]
+    #[TestWith(['senior', '9171234567'])]
+    #[TestWith(['children', '639171234567'])]
+    #[TestWith(['pregnant', '+639171234567'])]
+    #[TestWith(['postnatal', '0917 123 4567'])]
+    #[TestWith(['general', '0917-123-4567'])]
+    #[TestWith(['age_bracket', '+63 917-123-4567'])]
+    public function test_announcement_audiences_normalize_numbers_before_sending(string $audience, string $number): void
+    {
+        Http::preventStrayRequests();
+        Http::fake(['unismsapi.com/api/sms' => Http::response(['message' => [
+            'reference_id' => 'msg_test_audience',
+            'status' => 'pending',
+        ]], 201)]);
+        config([
+            'services.unisms.enabled' => true,
+            'services.unisms.secret_key' => 'test-secret',
+            'services.unisms.sender_id' => 'TEST',
+        ]);
+
+        $admin = User::factory()->create(['role' => 'System Administrator', 'status' => 'active']);
+        $household = Household::create([
+            'household_code' => 'TEST-SMS',
+            'household_head_name' => 'Test Resident',
+            'address' => 'Test address',
+            'status' => 'Active',
+        ]);
+        $resident = Resident::create([
+            'household_id' => $household->id,
+            'is_household_head' => true,
+            'relationship_to_head' => 'Self',
+            'first_name' => 'Test',
+            'last_name' => 'Resident',
+            'birth_date' => now()->subYears(3)->toDateString(),
+            'gender' => 'Female',
+            'status' => 'Active',
+            'contact_number' => $number,
+        ]);
+        SeniorCitizen::create(['resident_id' => $resident->id, 'senior_status' => 'Active']);
+        HealthVisit::create(['resident_id' => $resident->id, 'visit_type' => 'Prenatal', 'visit_date' => now()]);
+        HealthVisit::create(['resident_id' => $resident->id, 'visit_type' => 'Postnatal', 'visit_date' => now()]);
+
+        $this->actingAs($admin)->post(route('announcements.store'), [
+            'title' => 'Clinic notice',
+            'message' => "Please visit.\nBring your card.",
+            'target_type' => $audience,
+            'resident_ids' => [$resident->id],
+            'min_age' => 0,
+            'max_age' => 5,
+            'priority' => 'Normal',
+        ])->assertRedirect();
+        $delivery = Announcement::query()->sole()->smsDeliveries()->sole();
+        app()->call([new SendAnnouncementSms($delivery->id, $delivery->queue_token), 'handle']);
+
+        $this->assertSame('Pending', $delivery->fresh()->status);
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request): bool => $request['recipient'] === '+639171234567'
+            && $request['content'] === 'BARANGAY ESPERANZA HEALTH CENTER NORMAL: Clinic notice Please visit. Bring your card.');
+    }
+
+    #[TestWith(['specific', '0212345678'])]
+    #[TestWith(['general', '0212345678'])]
+    #[TestWith(['specific', '   '])]
+    #[TestWith(['general', '   '])]
+    public function test_invalid_stored_numbers_are_recorded_as_failed_without_sending(string $audience, string $number): void
+    {
+        Http::preventStrayRequests();
+        config(['services.unisms.enabled' => true, 'services.unisms.secret_key' => 'test-secret', 'services.unisms.sender_id' => 'TEST']);
+        $admin = User::factory()->create(['role' => 'System Administrator', 'status' => 'active']);
+        $household = Household::create([
+            'household_code' => 'TEST-INVALID',
+            'household_head_name' => 'Test Resident',
+            'address' => 'Test address',
+            'status' => 'Active',
+        ]);
+        $resident = Resident::create([
+            'household_id' => $household->id,
+            'is_household_head' => true,
+            'relationship_to_head' => 'Self',
+            'first_name' => 'Test',
+            'last_name' => 'Resident',
+            'birth_date' => '1990-01-01',
+            'gender' => 'Female',
+            'status' => 'Active',
+            'contact_number' => $number,
+        ]);
+
+        $this->actingAs($admin)->post(route('announcements.store'), [
+            'title' => 'Clinic notice',
+            'message' => 'Please visit.',
+            'target_type' => $audience,
+            'resident_ids' => [$resident->id],
+            'priority' => 'Normal',
+        ])->assertRedirect();
+
+        $delivery = Announcement::query()->sole()->smsDeliveries()->sole();
+        $this->assertSame('Failed', $delivery->status);
+        $this->assertStringContainsString('not a valid Philippine mobile number', $delivery->failure_reason);
+        $this->assertNull($delivery->queue_token);
+        Http::assertNothingSent();
+    }
+
     public function test_unisms_configuration_loads_without_sending_sms(): void
     {
         Http::preventStrayRequests();

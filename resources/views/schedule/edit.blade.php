@@ -350,7 +350,7 @@
                                 value="{{ old('title', $event->title) }}"
                                 required
                                 maxlength="255"
-                                placeholder="e.g. Barangay Health Check-up"
+                                placeholder="E.g. Barangay Health Check-up"
                                 class="clay-input"
                             >
                         </div>
@@ -417,7 +417,7 @@
                                 name="location"
                                 value="{{ old('location', $event->location) }}"
                                 maxlength="255"
-                                placeholder="e.g. Barangay Esperanza Health Center"
+                                placeholder="E.g. Barangay Esperanza Health Center"
                                 class="clay-input"
                             >
                         </div>

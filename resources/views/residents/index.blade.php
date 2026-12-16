@@ -756,6 +756,7 @@
                 {{-- Success Message --}}
                 @if (session('success'))
                     <div
+                        data-toast-fallback="success"
                         class="mb-5 flex items-start gap-3 rounded-2xl border border-white/80 bg-gradient-to-br from-emerald-50 to-emerald-100/70 px-4 py-3 text-sm text-emerald-800 shadow-[5px_5px_12px_rgba(107,134,124,.13),-5px_-5px_12px_rgba(255,255,255,.85)]"
                     >
                         <div class="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700 shadow-inner">
@@ -813,10 +814,11 @@
                                 </div>
 
                                 <input
-                                    type="search"
+                                    type="text"
                                     name="search"
+                                    data-search-autocomplete
                                     value="{{ $search }}"
-                                    placeholder="Search by resident name, contact number, email, or PhilHealth number..."
+                                    placeholder="Search by resident name..."
                                     class="clay-search-input w-full py-2.5 pl-10 pr-4 text-sm outline-none"
                                 >
 
@@ -1048,7 +1050,7 @@
 
                                     @foreach ($residents as $resident)
 
-                                        <tr class="clay-table-row border-b">
+                                        <tr class="clay-table-row border-b" data-autocomplete-name="{{ $resident->full_name }}">
 
                                             {{-- Resident --}}
                                             <td class="whitespace-nowrap px-5 py-4">

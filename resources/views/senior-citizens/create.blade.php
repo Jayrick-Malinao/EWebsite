@@ -410,7 +410,7 @@
                             <label for="classification" class="mb-2 block text-xs font-bold uppercase tracking-wider text-[#385C52]">
                                 Classification
                             </label>
-                            <input type="text" id="classification" name="classification" value="{{ old('classification') }}" placeholder="e.g. Regular, Indigent, PWD" class="clay-input">
+                            <input type="text" id="classification" name="classification" value="{{ old('classification') }}" placeholder="E.g. Regular, Indigent, PWD" class="clay-input">
                         </div>
                     </div>
                 </section>

@@ -519,7 +519,7 @@
                 {{-- Flash Message --}}
                 @if (session('success'))
 
-                    <div class="clay-success mb-6 flex items-start gap-3 rounded-xl px-4 py-3 text-sm">
+                    <div data-toast-fallback="success" class="clay-success mb-6 flex items-start gap-3 rounded-xl px-4 py-3 text-sm">
 
                         <svg
                             class="mt-0.5 h-5 w-5 shrink-0"
@@ -616,9 +616,10 @@
                                 <input
                                     id="search"
                                     name="search"
-                                    type="search"
+                                    type="text"
+                                    data-search-autocomplete
                                     value="{{ $search }}"
-                                    placeholder="Search resident, vaccine, type, or dose..."
+                                    placeholder="Search resident, vaccine, or type..."
                                     class="clay-input w-full rounded-xl py-2.5 pl-10 pr-4 text-sm outline-none transition">
 
                             </div>
@@ -727,7 +728,7 @@
 
                                 @forelse ($immunizations as $immunization)
 
-                                    <tr class="clay-table-row transition">
+                                    <tr class="clay-table-row transition" data-autocomplete-name="{{ $immunization->resident->full_name ?? '' }}" data-autocomplete-values="{{ json_encode([$immunization->vaccine_name, $immunization->vaccine_type]) }}">
 
                                         {{-- Resident --}}
                                         <td class="whitespace-nowrap px-6 py-4">

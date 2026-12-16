@@ -447,7 +447,7 @@
 
             {{-- SUCCESS MESSAGE --}}
             @if(session('success'))
-                <div class="resident-card mb-6 rounded-2xl border-l-4 border-l-[#168B70] p-4 text-sm text-[#0F6F5A]" role="status">
+                <div data-toast-fallback="success" class="resident-card mb-6 rounded-2xl border-l-4 border-l-[#168B70] p-4 text-sm text-[#0F6F5A]" role="status">
                     <div class="flex items-center gap-3">
                         <div class="resident-icon resident-icon-green h-9 w-9 rounded-xl">
                             <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
@@ -462,7 +462,7 @@
 
             {{-- VALIDATION / ERROR MESSAGES --}}
             @if(session('error'))
-                <div class="resident-card mb-6 rounded-2xl border-l-4 border-l-[#B42323] p-4 text-sm text-[#B42323]" role="alert">
+                <div data-toast-fallback="error" class="resident-card mb-6 rounded-2xl border-l-4 border-l-[#B42323] p-4 text-sm text-[#B42323]" role="alert">
                     {{ session('error') }}
                 </div>
             @endif

@@ -65,6 +65,7 @@
         @foreach (['success', 'error', 'warning', 'info'] as $type)
             @if (session($type))
                 <div
+                    data-toast-fallback="{{ $type }}"
                     class="rounded-xl border px-4 py-3 text-sm font-medium {{ $type === 'error' || $type === 'warning' ? 'border-red-200 bg-red-50 text-red-800' : 'border-green-200 bg-green-50 text-green-800' }}"
                     role="status"
                 >
@@ -86,18 +87,6 @@
             $targetLabel = $targetLabels[$announcement->target_type]
                 ?? ucwords(str_replace('_', ' ', $announcement->target_type));
             $smsDeliveries = $announcement->smsDeliveries;
-            $preparedSmsCount = $smsDeliveries->where('status', 'Prepared')->count();
-            $retryingSmsCount = $smsDeliveries->where('status', 'Pending')->where('provider_status', 'retrying')->count();
-            $pendingSmsCount = $smsDeliveries->where('status', 'Pending')->count() - $retryingSmsCount;
-            $deliveredSmsCount = $smsDeliveries->where('status', 'Delivered')->count();
-            $failedSmsCount = $smsDeliveries->where('status', 'Failed')->count();
-            $providerSentSmsCount = $smsDeliveries->where('status', 'Unknown')->where('provider_status', 'sent')->count();
-            $unknownSmsCount = $smsDeliveries->where('status', 'Unknown')->count() - $providerSentSmsCount;
-            $canCancel = $smsDeliveries->every(fn ($delivery) => $delivery->status === 'Prepared' && $delivery->attempt_started_at === null);
-            $allSmsSubmitted = $smsDeliveries->isNotEmpty() && $smsDeliveries->every(fn ($delivery) =>
-                ($delivery->sent_at !== null && in_array($delivery->status, ['Pending', 'Delivered'], true))
-                || ($delivery->status === 'Unknown' && $delivery->provider_status === 'sent')
-            );
         @endphp
 
         <section class="overflow-hidden rounded-3xl border border-white bg-gradient-to-br from-[#F8FCFA] to-[#EAF2EE] p-6 shadow-[0_8px_24px_rgba(107,134,124,0.12)] sm:p-8">
@@ -138,9 +127,15 @@
                 </div>
                 <div>
                     <dt class="text-xs font-bold uppercase tracking-wide text-[#6D817A]">Created by</dt>
-                    <dd class="mt-1 text-sm font-semibold">{{ $announcement->creator?->name ?? 'Unknown' }}</dd>
+                    <dd class="mt-1 text-sm font-semibold">{{ $announcement->creator?->name ?? 'Unavailable' }}</dd>
                 </div>
             </dl>
+            @if ($smsDeliveries->isNotEmpty())
+                <div class="mt-6 border-t border-[#D2E1DA] pt-5">
+                    <p class="text-xs font-bold uppercase tracking-wide text-[#6D817A]">SMS status</p>
+                    <p class="mt-1 text-sm font-semibold">{{ $announcement->smsStatus() }}</p>
+                </div>
+            @endif
             @if ($announcement->target_type === 'specific')
                 <div class="mt-6 border-t border-[#D2E1DA] pt-5">
                     <h3 class="text-xs font-bold uppercase tracking-wide text-[#6D817A]">Selected residents</h3>
@@ -153,53 +148,6 @@
                     </ul>
                 </div>
             @endif
-        </section>
-
-        <section class="rounded-3xl border border-white bg-[#F8FCFA] p-6 shadow-[0_8px_24px_rgba(107,134,124,0.12)] sm:p-8" aria-labelledby="sms-information">
-            <div class="flex items-start gap-4">
-                <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E4F3EC] text-[#0F6F5A]">
-                    <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 17v-5m0-4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
-                    </svg>
-                </span>
-            <div>
-                <h2 id="sms-information" class="text-lg font-bold text-[#164238]">SMS delivery information</h2>
-            </div>
-
-            </div>
-
-            <div class="mt-6 rounded-2xl border border-[#D2E1DA] bg-[#EDF5F0] p-5">
-                <h3 class="text-base font-bold text-[#164238]">Confirm SMS sending</h3>
-                <p class="mt-2 text-sm leading-6 text-[#385C52]">Double-check the announcement, audience, and recipient count above before clicking Send. Publishing has already notified system users; SMS messages are sent separately.</p>
-                @if ($allSmsSubmitted)
-                    <p class="mt-3 text-sm text-[#6D817A]"> Announcement(s) are  submitted to successfully!  </p>
-                @elseif (! $smsEnabled)
-                    <p class="mt-3 text-sm text-amber-800" role="status">SMS sending is disabled. Enable and configure the SMS service before sending.</p>
-                @elseif (! $smsConfigured)
-                    <p class="mt-3 text-sm text-amber-800" role="status">The SMS service is missing its secret key or sender ID.</p>
-                @elseif ($smsDeliveries->isEmpty())
-                    <p class="mt-3 text-sm text-[#6D817A]">There are no eligible SMS recipients for this announcement.</p>
-                @elseif ($preparedSmsCount === 0)
-                    <p class="mt-3 text-sm text-amber-800">No messages are ready to send. Check the SMS status above before taking further action.</p>
-                @endif
-                <div class="mt-5 flex flex-wrap gap-3">
-                    @if ($canCancel)
-                        <form method="POST" action="{{ route('announcements.cancel', $announcement) }}" onsubmit="return confirm('Cancel and remove this announcement and its prepared SMS messages? System users may already have seen its notification.');">
-                            @csrf
-                            <button type="submit" class="rounded-xl border border-[#C7DCD1] bg-white px-5 py-3 text-sm font-bold text-[#385C52] hover:bg-[#F8FCFA] focus:outline-none focus:ring-2 focus:ring-[#168B70] focus:ring-offset-2">Cancel</button>
-                        </form>
-                    @endif
-                    @if ($smsEnabled && $smsConfigured && $preparedSmsCount > 0)
-                        <form method="POST" action="{{ route('announcements.sms.send', $announcement) }}" onsubmit="return confirm('Send the prepared SMS messages for this announcement?');">
-                            @csrf
-                            <button type="submit" class="rounded-xl bg-[#168B70] px-5 py-3 text-sm font-bold text-white shadow-sm hover:bg-[#0F6F5A] focus:outline-none focus:ring-2 focus:ring-[#168B70] focus:ring-offset-2">Send {{ $preparedSmsCount }} SMS</button>
-                        </form>
-                    @else
-                        <button type="button" disabled class="cursor-not-allowed rounded-xl bg-[#D2E1DA] px-5 py-3 text-sm font-bold text-[#6D817A]">{{ $allSmsSubmitted ? 'Sent' : 'Send' }}</button>
-                    @endif
-                </div>
-            </div>
-
         </section>
 
     </div>

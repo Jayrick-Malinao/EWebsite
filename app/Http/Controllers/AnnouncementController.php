@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\SendAnnouncementSms;
 use App\Models\Announcement;
 use App\Models\AnnouncementRecipient;
 use App\Models\AnnouncementSmsDelivery;
@@ -9,13 +10,16 @@ use App\Models\Resident;
 use App\Models\User;
 use App\Notifications\AnnouncementPublishedNotification;
 use App\Services\AnnouncementRecipientService;
+use App\Services\AnnouncementSmsSender;
 use App\Services\AnnouncementSmsStatusSyncService;
 use App\Services\UniSmsService;
-use App\Support\PhilippineMobileNumberFormatter;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -31,14 +35,35 @@ class AnnouncementController extends Controller
             ->paginate(3);
 
         $smsBalance = $smsService->accountBalance();
-        $publishedCount = Announcement::where('status', 'Published')->count();
-        $urgentCount = Announcement::where('priority', 'Urgent')->count();
+        $statusCounts = Announcement::query()
+            ->selectRaw('status, COUNT(*) as total')
+            ->groupBy('status')
+            ->pluck('total', 'status');
+        $priorityCounts = Announcement::query()
+            ->selectRaw('priority, COUNT(*) as total')
+            ->groupBy('priority')
+            ->pluck('total', 'priority');
+
+        $publishedCount = (int) $statusCounts->get('Published', 0);
+        $draftCount = (int) $statusCounts->get('Draft', 0);
+        $archivedCount = (int) $statusCounts->get('Archived', 0);
+        $urgentCount = (int) $priorityCounts->get('Urgent', 0);
+        $importantCount = $urgentCount + (int) $priorityCounts->get('Important', 0);
+        $thisWeekCount = Announcement::query()
+            ->whereBetween('created_at', [now()->startOfWeek(), now()->endOfWeek()])
+            ->count();
+        $recipientCount = AnnouncementRecipient::query()->count();
 
         return view('announcements.index', compact(
             'announcements',
             'smsBalance',
             'publishedCount',
-            'urgentCount'
+            'urgentCount',
+            'draftCount',
+            'archivedCount',
+            'importantCount',
+            'thisWeekCount',
+            'recipientCount'
         ));
     }
 
@@ -110,9 +135,21 @@ class AnnouncementController extends Controller
         AnnouncementRecipientService $recipientService
     ) {
         $validated = $this->validateAnnouncement($request);
+        $submissionToken = $validated['submission_token'] ?? null;
+        if ($submissionToken !== null) {
+            $existing = Announcement::query()->where('submission_token', $submissionToken)->first();
+            if ($existing) {
+                abort_unless($existing->created_by === auth()->id(), 403);
+
+                return redirect()->route('announcements.show', $existing)
+                    ->with('info', 'This announcement has already been published.');
+            }
+        }
+
         $resolved = $recipientService->resolve($validated);
         $residents = $resolved['qualifying_residents'];
         $smsRecipients = $resolved['sms_recipients'];
+        $invalidSmsRecipients = $resolved['invalid_sms_recipients'];
 
         if (isset($validated['preview_hash']) && ! hash_equals($recipientService->previewHash($resolved), $validated['preview_hash'])) {
             return back()->withInput()->withErrors([
@@ -128,57 +165,98 @@ class AnnouncementController extends Controller
                 ]);
         }
 
-        $announcement = DB::transaction(function () use ($validated, $residents, $smsRecipients) {
-            $announcement = Announcement::create([
-                'title' => $validated['title'],
-                'message' => $validated['message'],
-                'target_type' => $validated['target_type'],
-                'min_age' => match ($validated['target_type']) {
-                    'children' => 0,
-                    'age_bracket' => $validated['min_age'],
-                    default => null,
-                },
-                'max_age' => match ($validated['target_type']) {
-                    'children' => 5,
-                    'age_bracket' => $validated['max_age'],
-                    default => null,
-                },
-                'priority' => $validated['priority'],
-                'status' => 'Published',
-                'published_at' => now(),
-                'created_by' => auth()->id(),
-            ]);
+        $smsMessage = match (true) {
+            ! config('services.unisms.enabled', false) => 'Announcement published successfully, but SMS sending is currently disabled.',
+            blank(config('services.unisms.secret_key')) || blank(config('services.unisms.sender_id')) => 'Announcement published successfully, but SMS configuration is incomplete.',
+            $smsRecipients->isEmpty() => 'Announcement published successfully. No eligible SMS recipients were found.',
+            default => 'Announcement published successfully! SMS notifications are being processed.',
+        };
+        $shouldQueueSms = config('services.unisms.enabled', false)
+            && filled(config('services.unisms.secret_key'))
+            && filled(config('services.unisms.sender_id'))
+            && $smsRecipients->isNotEmpty();
+        $queueFailed = false;
 
-            $this->createRecipients($announcement, $residents);
-            $this->createSmsDeliveries($announcement, $smsRecipients);
+        try {
+            $announcement = DB::transaction(function () use ($validated, $residents, $smsRecipients, $invalidSmsRecipients, $shouldQueueSms, &$queueFailed) {
+                $announcement = Announcement::create([
+                    'title' => $validated['title'],
+                    'message' => $validated['message'],
+                    'target_type' => $validated['target_type'],
+                    'min_age' => match ($validated['target_type']) {
+                        'children' => 0,
+                        'age_bracket' => $validated['min_age'],
+                        default => null,
+                    },
+                    'max_age' => match ($validated['target_type']) {
+                        'children' => 5,
+                        'age_bracket' => $validated['max_age'],
+                        default => null,
+                    },
+                    'priority' => $validated['priority'],
+                    'status' => 'Published',
+                    'published_at' => now(),
+                    'created_by' => auth()->id(),
+                    'submission_token' => $validated['submission_token'] ?? null,
+                ]);
 
-            return $announcement;
-        });
+                $this->createRecipients($announcement, $residents);
+                $this->createSmsDeliveries($announcement, $smsRecipients);
+                $this->createSmsDeliveries($announcement, $invalidSmsRecipients, true);
 
-        /*
-         * Notify system users after the announcement and its
-         * recipient/SMS delivery records have been committed.
-         *
-         * This creates database notifications only.
-         * It does not send SMS messages.
-         */
-        $users = User::query()
-            ->whereIn('role', [
-                'System Administrator',
-                'Official',
-                'Health Worker',
-            ])
-            ->get();
+                $users = User::query()
+                    ->whereIn('role', ['System Administrator', 'Official', 'Health Worker'])
+                    ->get();
 
-        foreach ($users as $user) {
-            $user->notify(
-                new AnnouncementPublishedNotification($announcement)
-            );
+                foreach ($users as $user) {
+                    $user->notify(new AnnouncementPublishedNotification($announcement));
+                }
+
+                if ($shouldQueueSms) {
+                    try {
+                        // Keep queued jobs and their delivery records in the same transaction.
+                        if (DB::connection(config('queue.connections.database.connection')) !== DB::connection()) {
+                            throw new \RuntimeException('The database queue must use the announcement database.');
+                        }
+
+                        DB::transaction(function () use ($announcement): void {
+                            foreach ($announcement->smsDeliveries()->where('status', 'Prepared')->get() as $delivery) {
+                                $token = (string) Str::uuid();
+                                $delivery->update(['queue_token' => $token]);
+                                Bus::dispatch((new SendAnnouncementSms($delivery->id, $token))
+                                    ->onConnection('database')
+                                    ->beforeCommit());
+                            }
+                        });
+                    } catch (\Throwable $exception) {
+                        report($exception);
+                        $queueFailed = true;
+                    }
+                }
+
+                return $announcement;
+            });
+        } catch (UniqueConstraintViolationException $exception) {
+            $existing = $submissionToken === null ? null : Announcement::query()
+                ->where('submission_token', $submissionToken)
+                ->first();
+
+            if (! $existing) {
+                throw $exception;
+            }
+
+            abort_unless($existing->created_by === auth()->id(), 403);
+
+            return redirect()->route('announcements.show', $existing)
+                ->with('info', 'This announcement has already been published.');
         }
 
         return redirect()
             ->route('announcements.show', $announcement)
-            ->with('success', 'Announcement published successfully. No SMS messages were sent.');
+            ->with(
+                $queueFailed ? 'warning' : 'success',
+                $queueFailed ? 'Announcement published successfully, but SMS processing could not be started.' : $smsMessage
+            );
     }
 
     /**
@@ -189,7 +267,7 @@ class AnnouncementController extends Controller
     public function sendPendingSms(
         Request $request,
         Announcement $announcement,
-        UniSmsService $smsService
+        AnnouncementSmsSender $sender
     ) {
         // Keep actual SMS sending disabled until explicitly enabled.
         if (! config('services.unisms.enabled', false)) {
@@ -235,115 +313,18 @@ class AnnouncementController extends Controller
         $skippedCount = 0;
 
         foreach ($deliveries as $delivery) {
-            $number = PhilippineMobileNumberFormatter::normalize(
-                trim((string) $delivery->contact_number)
-            );
-            $claimed = DB::transaction(function () use ($announcement, $delivery, $number): bool {
-                if (! Announcement::query()->whereKey($announcement->id)->lockForUpdate()->first()) {
-                    return false;
-                }
-
-                $alreadyAttempted = $announcement->smsDeliveries()
-                    ->where('id', '!=', $delivery->id)
-                    ->where('status', '!=', 'Prepared')
-                    ->get(['contact_number'])
-                    ->contains(fn (AnnouncementSmsDelivery $other): bool => PhilippineMobileNumberFormatter::normalize(
-                        trim((string) $other->contact_number)
-                    ) === $number);
-
-                if ($alreadyAttempted) {
-                    $announcement->smsDeliveries()
-                        ->whereKey($delivery->id)
-                        ->where('status', 'Prepared')
-                        ->whereNull('attempt_started_at')
-                        ->update([
-                            'status' => 'Failed',
-                            'failure_reason' => 'A delivery for this number has already been processed for this announcement.',
-                        ]);
-
-                    return false;
-                }
-
-                return $announcement->smsDeliveries()
-                    ->whereKey($delivery->id)
-                    ->where('status', 'Prepared')
-                    ->whereNull('attempt_started_at')
-                    ->update([
-                        'status' => 'Unknown',
-                        'attempt_started_at' => now(),
-                        'failure_reason' => 'Submission started; provider acceptance is not yet confirmed.',
-                    ]) === 1;
-            });
-
-            if (! $claimed) {
-                if (! Announcement::query()->whereKey($announcement->id)->exists()) {
-                    return redirect()->route('announcements.index')
-                        ->with('error', 'The announcement was canceled before SMS sending could begin.');
-                }
-
-                $skippedCount++;
-
-                continue;
+            $result = $sender->send($delivery);
+            if ($result === 'skipped' && ! Announcement::query()->whereKey($announcement->id)->exists()) {
+                return redirect()->route('announcements.index')
+                    ->with('error', 'The announcement was canceled before SMS sending could begin.');
             }
 
-            if (! PhilippineMobileNumberFormatter::isValid($number)) {
-                $failureReason = trim((string) $delivery->contact_number) === ''
-                    ? 'No valid recipient contact number is recorded.'
-                    : 'The recipient contact number is not a valid Philippine mobile number.';
-
-                $delivery->update([
-                    'status' => 'Failed',
-                    'failure_reason' => $failureReason,
-                    'sent_at' => null,
-                ]);
-
-                $failedCount++;
-
-                continue;
-            }
-
-            $message = $this->buildSmsMessage($announcement);
-
-            $result = $smsService->send(
-                $number,
-                $message,
-                $delivery->id
-            );
-
-            if (($result['success'] ?? false) === true) {
-                $delivery->update([
-                    'status' => 'Pending',
-                    'sent_at' => now(),
-                    'failure_reason' => null,
-                    'provider_reference' => $result['message_id'],
-                    'provider_status' => $result['provider_status'],
-                    'provider_http_status' => $result['http_status'],
-                ]);
-
-                $sentCount++;
-            } else {
-                $delivery->update([
-                    'status' => ($result['outcome_uncertain'] ?? false) ? 'Unknown' : 'Failed',
-                    'sent_at' => null,
-                    'provider_reference' => $result['message_id'] ?? null,
-                    'provider_status' => $result['provider_status'] ?? null,
-                    'provider_http_status' => $result['http_status'] ?? null,
-                    'failure_reason' => mb_substr(
-                        (string) (
-                            $result['message']
-                            ?? 'UniSMS did not accept the SMS request.'
-                        ),
-                        0,
-                        5000
-                    ),
-                ]);
-
-                if ($result['outcome_uncertain'] ?? false) {
-                    $unknownCount++;
-                } else {
-                    $failedCount++;
-                }
-            }
+            match ($result) {
+                'accepted' => $sentCount++,
+                'failed' => $failedCount++,
+                'unknown' => $unknownCount++,
+                default => $skippedCount++,
+            };
         }
 
         $summary = "SMS processing finished. Accepted: {$sentCount}; failed: {$failedCount}.";
@@ -512,16 +493,7 @@ class AnnouncementController extends Controller
             'smsDeliveries',
         ]);
 
-        // Read the existing UniSMS configuration without enabling SMS.
-        $smsEnabled = (bool) config('services.unisms.enabled', false);
-        $smsConfigured = filled(config('services.unisms.secret_key'))
-            && filled(config('services.unisms.sender_id'));
-
-        return view('announcements.show', compact(
-            'announcement',
-            'smsEnabled',
-            'smsConfigured'
-        ));
+        return view('announcements.show', compact('announcement'));
     }
 
     public function markAsRead(AnnouncementRecipient $recipient)
@@ -537,17 +509,6 @@ class AnnouncementController extends Controller
         ]);
 
         return back();
-    }
-
-    private function buildSmsMessage(Announcement $announcement): string
-    {
-        $priority = strtoupper((string) $announcement->priority);
-        $title = trim((string) $announcement->title);
-        $body = trim((string) $announcement->message);
-
-        return "BARANGAY ESPERANZA HEALTH CENTER\n"
-            ."[{$priority}] {$title}\n"
-            .$body;
     }
 
     private function validatePreview(Request $request): array
@@ -659,6 +620,7 @@ class AnnouncementController extends Controller
                 Rule::in(['Normal', 'Important', 'Urgent']),
             ],
             'preview_hash' => ['nullable', 'string', 'size:64'],
+            'submission_token' => ['nullable', 'uuid'],
         ]);
 
         if (
@@ -692,7 +654,8 @@ class AnnouncementController extends Controller
 
     private function createSmsDeliveries(
         Announcement $announcement,
-        Collection $smsRecipients
+        Collection $smsRecipients,
+        bool $invalid = false
     ): void {
         foreach ($smsRecipients as $recipient) {
             AnnouncementSmsDelivery::create([
@@ -702,7 +665,8 @@ class AnnouncementController extends Controller
                 'resident_id' => $recipient['resident_id'],
                 'recipient_type' => $recipient['recipient_type'],
                 'contact_number' => $recipient['contact_number'],
-                'status' => 'Prepared',
+                'status' => $invalid ? 'Failed' : 'Prepared',
+                'failure_reason' => $invalid ? 'The recipient contact number is not a valid Philippine mobile number.' : null,
             ]);
         }
     }

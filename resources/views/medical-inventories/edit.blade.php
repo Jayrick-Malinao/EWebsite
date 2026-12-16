@@ -298,7 +298,7 @@
                                     name="medicine_name"
                                     type="text"
                                     value="{{ old('medicine_name', $medicalInventory->medicine_name) }}"
-                                    placeholder="e.g. Paracetamol 500mg"
+                                    placeholder="E.g. Paracetamol 500mg"
                                     maxlength="255"
                                     required
                                     autofocus
@@ -379,7 +379,7 @@
                                     min="0"
                                     step="1"
                                     inputmode="numeric"
-                                    placeholder="e.g. 100"
+                                    placeholder="E.g. 100"
                                     required
                                     class="mt-3 block w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100 @error('quantity') border-red-400 focus:border-red-500 focus:ring-red-100 @enderror"
                                 >

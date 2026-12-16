@@ -25,6 +25,7 @@ class AnnouncementSmsDelivery extends Model
         'status_checked_at',
         'status_check_attempted_at',
         'status_check_result',
+        'queue_token',
     ];
 
     protected $casts = [

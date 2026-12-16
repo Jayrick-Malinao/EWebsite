@@ -598,7 +598,7 @@
                                 id="pension_type"
                                 name="pension_type"
                                 value="{{ old('pension_type', $seniorCitizen->pension_type) }}"
-                                placeholder="e.g. SSS, GSIS, Social Pension"
+                                placeholder="E.g. SSS, GSIS, Social Pension"
                                 class="clay-input"
                             >
                         </div>

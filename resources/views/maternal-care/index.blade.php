@@ -926,6 +926,7 @@
             {{-- SUCCESS MESSAGE --}}
             @if (session('success'))
                 <div
+                    data-toast-fallback="success"
                     class="clay-success mb-6 rounded-2xl px-4 py-3.5"
                     role="status"
                     aria-live="polite"
@@ -1010,8 +1011,9 @@
 
                         <input
                             id="maternal-search"
-                            type="search"
+                            type="text"
                             name="search"
+                            data-search-autocomplete
                             value="{{ $search }}"
                             placeholder="Search resident, status, delivery type..."
                             aria-label="Search maternal care records"
@@ -1134,7 +1136,7 @@
 
                         <tbody>
                             @forelse ($maternalCares as $maternalCare)
-                                <tr class="clay-table-row border-b clay-divider last:border-b-0">
+                                <tr class="clay-table-row border-b clay-divider last:border-b-0" data-autocomplete-name="{{ $maternalCare->resident->full_name }}" data-autocomplete-values="{{ json_encode([$maternalCare->pregnancy_status, $maternalCare->delivery_type, $maternalCare->place_of_delivery]) }}">
 
                                     {{-- Resident --}}
                                     <td class="px-6 py-4">

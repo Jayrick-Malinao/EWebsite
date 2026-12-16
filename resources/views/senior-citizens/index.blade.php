@@ -347,7 +347,7 @@
 
             {{-- SUCCESS MESSAGE --}}
             @if (session('success'))
-                <div class="clay-card mb-6 rounded-2xl border-l-4 border-l-[#168B70] p-4 text-sm text-[#0F6F5A]">
+                <div data-toast-fallback="success" class="clay-card mb-6 rounded-2xl border-l-4 border-l-[#168B70] p-4 text-sm text-[#0F6F5A]">
                     <div class="flex items-center gap-3">
                         <div class="clay-icon clay-icon-green h-8 w-8 rounded-xl">
                             <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -379,10 +379,11 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35m1.35-5.65a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z" />
                         </svg>
                         <input
-                            type="search"
+                            type="text"
                             name="search"
+                            data-search-autocomplete
                             value="{{ request('search', '') }}"
-                            placeholder="Search by senior citizen name, contact number, or ID..."
+                            placeholder="Search by senior citizen name..."
                             class="clay-input w-full py-3 pl-11 pr-4 text-sm outline-none"
                         >
                     </div>
@@ -431,8 +432,11 @@
                         </thead>
                         <tbody>
                             @forelse ($seniorCitizens as $seniorCitizen)
-                                @php $resident = $seniorCitizen->resident; @endphp
-                                <tr class="clay-table-row border-b border-[#D2E1DA]/60 last:border-b-0">
+                                @php
+                                    $resident = $seniorCitizen->resident;
+                                    $seniorId = filled($seniorCitizen->osca_id_number) ? $seniorCitizen->osca_id_number : '—';
+                                @endphp
+                                <tr class="clay-table-row border-b border-[#D2E1DA]/60 last:border-b-0" data-autocomplete-name="{{ $resident?->full_name ?? '' }}" data-autocomplete-values="{{ json_encode([$seniorCitizen->classification, $seniorCitizen->senior_status]) }}">
                                     <td class="px-6 py-4">
                                         <div class="flex items-center gap-3">
                                             <div class="clay-icon clay-icon-green h-10 w-10 rounded-xl text-sm font-bold">
@@ -446,7 +450,7 @@
                                     </td>
                                     <td class="px-6 py-4">
                                         <span class="clay-inset inline-flex rounded-lg px-2.5 py-1 text-xs font-bold text-[#234E43]">
-                                            {{ $seniorCitizen->senior_citizen_id ?: '—' }}
+                                            {{ $seniorId }}
                                         </span>
                                     </td>
                                     <td class="px-6 py-4">
@@ -502,7 +506,10 @@
             {{-- MOBILE CARDS --}}
             <section class="space-y-4 lg:hidden">
                 @forelse ($seniorCitizens as $seniorCitizen)
-                    @php $resident = $seniorCitizen->resident; @endphp
+                    @php
+                        $resident = $seniorCitizen->resident;
+                        $seniorId = filled($seniorCitizen->osca_id_number) ? $seniorCitizen->osca_id_number : '—';
+                    @endphp
                     <article class="clay-card rounded-[22px] p-5">
                         <div class="flex items-center gap-3 border-b border-white/70 pb-4">
                             <div class="clay-icon clay-icon-green h-11 w-11 rounded-xl text-base font-bold">
@@ -513,15 +520,15 @@
                                     {{ $resident?->full_name ?? 'Resident unavailable' }}
                                 </h3>
                                 <p class="text-xs text-[#6D817A]">
-                                    {{ $resident?->birth_date ? $resident->birth_date->age . ' yrs old' : 'Age N/A' }} · ID: {{ $seniorCitizen->senior_citizen_id ?: '—' }}
+                                    {{ $resident?->birth_date ? $resident->birth_date->age . ' yrs old' : 'Age N/A' }} · ID: {{ $seniorId }}
                                 </p>
                             </div>
                         </div>
 
                         <div class="mt-4 grid grid-cols-2 gap-3">
                             <div class="clay-inset rounded-xl p-3">
-                                <p class="text-[10px] font-bold uppercase tracking-wider text-[#6D817A]">OSCA ID</p>
-                                <p class="mt-1 text-xs font-bold text-[#234E43]">{{ $seniorCitizen->osca_id ?: '—' }}</p>
+                                <p class="text-[10px] font-bold uppercase tracking-wider text-[#6D817A]">Senior ID</p>
+                                <p class="mt-1 text-xs font-bold text-[#234E43]">{{ $seniorId }}</p>
                             </div>
                             <div class="clay-inset rounded-xl p-3">
                                 <p class="text-[10px] font-bold uppercase tracking-wider text-[#6D817A]">Pension Status</p>

@@ -315,7 +315,7 @@
 
             {{-- SUCCESS MESSAGE --}}
             @if(session('success'))
-                <div class="clay-card mb-6 rounded-2xl border-l-4 border-l-[#168B70] p-4 text-sm text-[#0F6F5A]">
+                <div data-toast-fallback="success" class="clay-card mb-6 rounded-2xl border-l-4 border-l-[#168B70] p-4 text-sm text-[#0F6F5A]">
                     <div class="flex items-center gap-3">
                         <div class="clay-icon clay-icon-green h-8 w-8 rounded-xl">
                             <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">

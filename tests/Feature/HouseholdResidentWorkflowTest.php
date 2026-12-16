@@ -115,6 +115,29 @@ class HouseholdResidentWorkflowTest extends TestCase
         $this->assertBirthDateAgePair($xpath, "//template[@id='member-template']//input[@data-field='birth_date']", '');
     }
 
+    public function test_household_edit_member_remove_buttons_are_accessible_icons(): void
+    {
+        $this->actingAs($this->administrator());
+        $household = $this->householdWithHead();
+        $household->residents()->create([
+            'first_name' => 'Maria',
+            'last_name' => 'Nguyen',
+            'birth_date' => '2010-06-15',
+            'gender' => 'Female',
+            'status' => 'Active',
+        ]);
+
+        $response = $this->get(route('households.edit', $household))->assertOk();
+        $xpath = $this->htmlXPath($response->getContent());
+        $removeButtons = $xpath->query('//button[contains(concat(" ", normalize-space(@class), " "), " remove-member ")]');
+        $this->assertCount(2, $removeButtons);
+        foreach ($removeButtons as $button) {
+            $this->assertSame('Remove family member', $button->getAttribute('aria-label'));
+            $this->assertSame('', trim($button->textContent));
+            $this->assertCount(1, $xpath->query('.//*[local-name()="svg"]', $button));
+        }
+    }
+
     public function test_household_edit_retains_submitted_member_data_after_validation_failure(): void
     {
         $this->actingAs($this->administrator());

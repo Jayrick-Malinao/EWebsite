@@ -486,34 +486,22 @@
 
         .remove-member {
             border: 1px solid transparent !important;
-            background:
-                linear-gradient(
-                    145deg,
-                    #FFF8F8,
-                    #FBEAEA
-                ) !important;
+            background: transparent !important;
             color: var(--danger-light) !important;
-            box-shadow:
-                3px 3px 8px rgba(153, 87, 87, .10),
-                -3px -3px 8px rgba(255, 255, 255, .86),
-                inset 1px 1px 0 rgba(255, 255, 255, .72) !important;
+            box-shadow: none !important;
             transition:
                 transform .18s ease,
-                box-shadow .18s ease,
                 background .18s ease !important;
         }
 
         .remove-member:hover {
             transform: translateY(-1px);
-            background:
-                linear-gradient(
-                    145deg,
-                    #FDEEEE,
-                    #F8DDDD
-                ) !important;
-            box-shadow:
-                4px 4px 10px rgba(153, 87, 87, .14),
-                -4px -4px 10px rgba(255, 255, 255, .90) !important;
+            background: #FDEEEE !important;
+        }
+
+        .remove-member:focus-visible {
+            outline: 2px solid currentColor;
+            outline-offset: 2px;
         }
 
         /* ==========================================================
@@ -1122,11 +1110,12 @@
                                     type="tel"
                                     name="household_head[contact_number]"
                                     required
-                                    value="{{ \App\Support\PhilippineMobileNumberFormatter::formatForDisplay(old('household_head.contact_number', $head?->contact_number)) ?: '+63' }}"
+                                    value="{{ \App\Support\PhilippineMobileNumberFormatter::formatForLocalInput(old('household_head.contact_number', $head?->contact_number)) }}"
+                                    data-local-mobile
                                     inputmode="numeric"
-                                    maxlength="24"
-                                    placeholder="+6391 7123 4567"
-                                    title="Only Globe and DITO SIM numbers are supported."
+                                    maxlength="11"
+                                    placeholder="09171234567"
+                                    title="Enter an 11-digit mobile number starting with 09."
                                     class="clay-input mt-2 px-4 py-2.5 text-sm"
                                 >
 
@@ -1329,16 +1318,18 @@
 
                                         <button
                                             type="button"
-                                            class="remove-member inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold"
+                                            class="remove-member inline-flex shrink-0 items-center justify-center rounded-lg p-2"
+                                            aria-label="Remove family member"
                                         >
 
                                             <svg
                                                 xmlns="http://www.w3.org/2000/svg"
-                                                class="h-4 w-4"
+                                                class="h-5 w-5"
+                                                aria-hidden="true"
                                                 fill="none"
                                                 viewBox="0 0 24 24"
                                                 stroke="currentColor"
-                                                stroke-width="2"
+                                                stroke-width="2.5"
                                             >
                                                 <path
                                                     stroke-linecap="round"
@@ -1346,8 +1337,6 @@
                                                     d="M6 7.5h12m-10.5 0v11.25a1.5 1.5 0 0 0 1.5 1.5h6a1.5 1.5 0 0 0 1.5-1.5V7.5M9.75 7.5V5.25A.75.75 0 0 1 10.5 4.5h3a.75.75 0 0 1 .75.75V7.5"
                                                 />
                                             </svg>
-
-                                            Remove
 
                                         </button>
 
@@ -1819,16 +1808,18 @@
 
                 <button
                     type="button"
-                    class="remove-member inline-flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-xs font-semibold"
+                    class="remove-member inline-flex shrink-0 items-center justify-center rounded-lg p-2"
+                    aria-label="Remove family member"
                 >
 
                     <svg
                         xmlns="http://www.w3.org/2000/svg"
-                        class="h-4 w-4"
+                        class="h-5 w-5"
+                        aria-hidden="true"
                         fill="none"
                         viewBox="0 0 24 24"
                         stroke="currentColor"
-                        stroke-width="2"
+                        stroke-width="2.5"
                     >
                         <path
                             stroke-linecap="round"
@@ -1836,8 +1827,6 @@
                             d="M6 7.5h12m-10.5 0v11.25a1.5 1.5 0 0 0 1.5 1.5h6a1.5 1.5 0 0 0 1.5-1.5V7.5M9.75 7.5V5.25A.75.75 0 0 1 10.5 4.5h3a.75.75 0 0 1 .75.75V7.5"
                         />
                     </svg>
-
-                    Remove
 
                 </button>
 
@@ -2155,6 +2144,18 @@
 
             }
 
+            function removeMember(card) {
+                if (!card) {
+                    return;
+                }
+
+                card.remove();
+                updateMemberNumbers();
+                document.dispatchEvent(new CustomEvent('toast:delete', {
+                    detail: { message: 'Family member removed from the form. Save changes to apply.' },
+                }));
+            }
+
 
             function addMember(memberData = {}, focusFirstName = true, restoredIndex = null) {
 
@@ -2226,12 +2227,7 @@
                     const card =
                         removeButton.closest('.member-card');
 
-                    if (card) {
-                        card.remove();
-                    }
-
-
-                    updateMemberNumbers();
+                    removeMember(card);
 
                 }
             );
@@ -2241,11 +2237,7 @@
                 function (event) {
                     const card = event.detail.button.closest('.member-card');
 
-                    if (card) {
-                        card.remove();
-                    }
-
-                    updateMemberNumbers();
+                    removeMember(card);
                 }
             );
 

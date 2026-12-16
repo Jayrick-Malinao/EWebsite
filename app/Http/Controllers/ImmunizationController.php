@@ -30,9 +30,7 @@ class ImmunizationController extends Controller
                         ->orWhere('vaccine_type', 'like', "%{$search}%")
                         ->orWhere('dose_number', 'like', "%{$search}%")
                         ->orWhereHas('resident', function ($query) use ($search) {
-                            $query->where('first_name', 'like', "%{$search}%")
-                                ->orWhere('middle_name', 'like', "%{$search}%")
-                                ->orWhere('last_name', 'like', "%{$search}%");
+                            $query->whereNameMatches($search);
                         });
                 });
             })

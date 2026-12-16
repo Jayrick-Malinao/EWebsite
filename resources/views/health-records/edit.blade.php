@@ -846,8 +846,9 @@
                                 <textarea
                                     id="allergies"
                                     name="allergies"
+                                    data-capitalize-first
                                     rows="3"
-                                    placeholder="e.g. Penicillin, peanuts, seafood, or None"
+                                    placeholder="E.g. Penicillin, peanuts, seafood, or None"
                                     class="clay-input resize-y px-4 py-2.5 text-sm"
                                 >{{ old('allergies', $healthRecord->allergies) }}</textarea>
 
@@ -921,6 +922,7 @@
                                 <textarea
                                     id="chronic_conditions"
                                     name="chronic_conditions"
+                                    data-capitalize-first
                                     rows="3"
                                     placeholder="List diagnosed or ongoing chronic conditions..."
                                     class="clay-input resize-y px-4 py-2.5 text-sm"
@@ -947,6 +949,7 @@
                                 <textarea
                                     id="medical_history"
                                     name="medical_history"
+                                    data-capitalize-first
                                     rows="4"
                                     placeholder="Record significant previous illnesses, surgeries, hospitalizations, or other relevant medical history..."
                                     class="clay-input resize-y px-4 py-2.5 text-sm"
@@ -973,6 +976,7 @@
                                 <textarea
                                     id="current_medications"
                                     name="current_medications"
+                                    data-capitalize-first
                                     rows="3"
                                     placeholder="List current medications, dosage, and frequency when known..."
                                     class="clay-input resize-y px-4 py-2.5 text-sm"
@@ -999,6 +1003,7 @@
                                 <textarea
                                     id="disabilities"
                                     name="disabilities"
+                                    data-capitalize-first
                                     rows="3"
                                     placeholder="Record any known disability or special health-related condition..."
                                     class="clay-input resize-y px-4 py-2.5 text-sm"
@@ -1025,6 +1030,7 @@
                                 <textarea
                                     id="family_medical_history"
                                     name="family_medical_history"
+                                    data-capitalize-first
                                     rows="3"
                                     placeholder="Record relevant hereditary or family medical conditions..."
                                     class="clay-input resize-y px-4 py-2.5 text-sm"
@@ -1100,6 +1106,7 @@
                                         type="text"
                                         id="emergency_contact_{{ $namePart }}"
                                         name="emergency_contact_{{ $namePart }}"
+                                        data-capitalize-first
                                         value="{{ old('emergency_contact_'.$namePart, $emergencyContactNameParts[$namePart]) }}"
                                         placeholder="{{ $label }}"
                                         class="clay-input px-4 py-2.5 text-sm"
@@ -1124,11 +1131,12 @@
                                     type="tel"
                                     id="emergency_contact_number"
                                     name="emergency_contact_number"
-                                    value="{{ \App\Support\PhilippineMobileNumberFormatter::formatForDisplay(old('emergency_contact_number', $healthRecord->emergency_contact_number)) ?: '+63' }}"
+                                    value="{{ \App\Support\PhilippineMobileNumberFormatter::formatForLocalInput(old('emergency_contact_number', $healthRecord->emergency_contact_number)) }}"
+                                    data-local-mobile
                                     inputmode="numeric"
-                                    maxlength="24"
-                                    placeholder="+6391 7123 4567"
-                                    title="Only Globe and DITO SIM numbers are supported."
+                                    maxlength="11"
+                                    placeholder="09171234567"
+                                    title="Enter an 11-digit mobile number starting with 09."
                                     class="clay-input px-4 py-2.5 text-sm"
                                 >
 
@@ -1233,6 +1241,7 @@
                             <textarea
                                 id="notes"
                                 name="notes"
+                                data-capitalize-first
                                 rows="4"
                                 placeholder="Enter additional notes or observations..."
                                 class="clay-input resize-y px-4 py-2.5 text-sm"

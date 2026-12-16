@@ -22,6 +22,12 @@ class AnnouncementTargetingTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['services.unisms.enabled' => false]);
+    }
+
     public function test_senior_target_uses_active_senior_citizen_records(): void
     {
         $admin = $this->createAdmin();
@@ -128,6 +134,11 @@ class AnnouncementTargetingTest extends TestCase
     {
         Http::preventStrayRequests();
         Notification::fake();
+        config([
+            'services.unisms.enabled' => true,
+            'services.unisms.secret_key' => 'test-secret',
+            'services.unisms.sender_id' => 'TEST',
+        ]);
 
         $admin = $this->createAdmin();
         $household = $this->createHousehold('Specific');
@@ -154,7 +165,7 @@ class AnnouncementTargetingTest extends TestCase
 
         $response
             ->assertRedirect(route('announcements.show', $announcement))
-            ->assertSessionHas('success', 'Announcement published successfully. No SMS messages were sent.');
+            ->assertSessionHas('success', 'Announcement published successfully! SMS notifications are being processed.');
 
         $this->assertDatabaseHas('announcement_recipients', [
             'announcement_id' => $announcement->id,
@@ -463,12 +474,9 @@ class AnnouncementTargetingTest extends TestCase
         $response
             ->assertOk()
             ->assertSee('SMS Credits')
-            ->assertSee('Announcement')
-            ->assertSee('Target')
-            ->assertSee('Recipient')
-            ->assertSee('Publish</th>', false)
-            ->assertDontSee('Priority</th>', false)
-            ->assertDontSee('Action</th>', false)
+            ->assertSee('Recent Announcements')
+            ->assertSee('Announcement Overview')
+            ->assertSee('Recipients')
             ->assertSee('42')
             ->assertDontSee('test-unisms-secret');
 
@@ -478,6 +486,66 @@ class AnnouncementTargetingTest extends TestCase
                 'Authorization',
                 'Basic '.base64_encode('test-unisms-secret:')
             ));
+    }
+
+    public function test_index_shows_announcement_metrics_and_status_counts_from_all_records(): void
+    {
+        Http::preventStrayRequests();
+        config(['services.unisms.secret_key' => null]);
+
+        $admin = $this->createAdmin();
+        $thisWeek = now()->startOfWeek()->addHour();
+        $lastWeek = $thisWeek->copy()->subWeek();
+
+        $this->travelTo($thisWeek);
+        $published = Announcement::create([
+            'title' => 'Important update',
+            'message' => 'A timely community advisory.',
+            'target_type' => 'general',
+            'priority' => 'Important',
+            'status' => 'Published',
+            'published_at' => $thisWeek,
+            'created_by' => $admin->id,
+        ]);
+
+        $this->travelTo($lastWeek);
+        Announcement::create([
+            'title' => 'Draft update',
+            'message' => 'An update in progress.',
+            'target_type' => 'general',
+            'priority' => 'Normal',
+            'status' => 'Draft',
+            'created_by' => $admin->id,
+        ]);
+        Announcement::create([
+            'title' => 'Archived update',
+            'message' => 'An older advisory.',
+            'target_type' => 'general',
+            'priority' => 'Urgent',
+            'status' => 'Archived',
+            'created_by' => $admin->id,
+        ]);
+
+        $this->travelTo($thisWeek);
+        $resident = $this->createResident('Recipient', now()->subYears(30)->toDateString());
+        AnnouncementRecipient::create([
+            'announcement_id' => $published->id,
+            'resident_id' => $resident->id,
+        ]);
+
+        $response = $this->actingAs($admin)->get(route('announcements.index'));
+
+        $response
+            ->assertOk()
+            ->assertViewHas('thisWeekCount', 1)
+            ->assertViewHas('importantCount', 2)
+            ->assertViewHas('recipientCount', 1)
+            ->assertViewHas('publishedCount', 1)
+            ->assertViewHas('draftCount', 1)
+            ->assertViewHas('archivedCount', 1)
+            ->assertSee('Important Notices')
+            ->assertSee('Announcement Overview')
+            ->assertSee('Archived');
     }
 
     public function test_index_paginates_three_announcements_and_keeps_summary_counts_across_pages(): void
@@ -647,7 +715,12 @@ class AnnouncementTargetingTest extends TestCase
 
         $announcement = Announcement::query()->latest('id')->firstOrFail();
         $response->assertRedirect(route('announcements.show', $announcement));
-        $this->assertDatabaseCount('announcement_sms_deliveries', 0);
+        $this->assertDatabaseHas('announcement_sms_deliveries', [
+            'announcement_id' => $announcement->id,
+            'household_head_resident_id' => $head->id,
+            'status' => 'Failed',
+            'failure_reason' => 'The recipient contact number is not a valid Philippine mobile number.',
+        ]);
         Http::assertNothingSent();
     }
 

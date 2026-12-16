@@ -401,7 +401,7 @@
                                 id="weight_kg"
                                 name="weight_kg"
                                 value="{{ old('weight_kg') }}"
-                                placeholder="e.g. 12.50"
+                                placeholder="E.g. 12.50"
                                 class="clay-input"
                             >
                         </div>
@@ -416,7 +416,7 @@
                                 id="height_cm"
                                 name="height_cm"
                                 value="{{ old('height_cm') }}"
-                                placeholder="e.g. 85.00"
+                                placeholder="E.g. 85.00"
                                 class="clay-input"
                             >
                         </div>

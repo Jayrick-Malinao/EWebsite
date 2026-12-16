@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\ChildHealth;
 use App\Models\HealthRecord;
 use App\Models\HealthVisit;
+use App\Models\Household;
 use App\Models\Immunization;
 use App\Models\MaternalCare;
 use App\Models\Resident;
@@ -18,6 +19,40 @@ use Tests\TestCase;
 class HealthModuleRequirementsTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_health_record_directory_shows_each_residents_purok_on_desktop_and_mobile(): void
+    {
+        $this->actingAsHealthWorker();
+        $household = Household::create([
+            'household_code' => 'HH-000001',
+            'household_head_name' => 'Household Head',
+            'address' => 'Purok 2, Esperanza, Pilar, Sorsogon',
+            'status' => 'Active',
+        ]);
+        $resident = $this->createResident('Maria', '1990-01-01');
+        $resident->update([
+            'household_id' => $household->id,
+            'household_address' => '25 Rizal Street, Purok 4, Esperanza, Pilar, Sorsogon',
+        ]);
+        $unknown = $this->createResident('Unknown', '1991-01-01');
+        HealthRecord::create(['resident_id' => $resident->id]);
+        HealthRecord::create(['resident_id' => $unknown->id]);
+
+        $response = $this->withoutVite()->get(route('health-records.index'))->assertOk();
+        $document = new \DOMDocument;
+        $document->loadHTML('<?xml encoding="UTF-8">'.$response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($document);
+
+        foreach (['Maria Test' => 'Purok 4', 'Unknown Test' => '—'] as $name => $purok) {
+            $desktop = $xpath->query("//tr[.//p[normalize-space(.)='{$name}']]/td[2]")->item(0);
+            $mobile = $xpath->query("//div[contains(concat(' ', normalize-space(@class), ' '), ' clay-mobile-record ')][.//p[normalize-space(.)='{$name}']]//div[contains(concat(' ', normalize-space(@class), ' '), ' clay-mobile-detail ')][span[normalize-space(.)='Purok:']]")->item(0);
+
+            $this->assertNotNull($desktop);
+            $this->assertNotNull($mobile);
+            $this->assertSame($purok, trim($desktop->textContent));
+            $this->assertStringContainsString($purok, $mobile->textContent);
+        }
+    }
 
     public function test_health_record_stores_split_emergency_contact_name_and_rejects_resident_reassignment(): void
     {
@@ -66,6 +101,73 @@ class HealthModuleRequirementsTest extends TestCase
             'id' => $healthRecord->id,
             'resident_id' => $resident->id,
             'emergency_contact_name' => 'Maria Luz Santos',
+        ]);
+    }
+
+    public function test_health_record_creation_capitalizes_requested_fields_without_changing_remaining_text(): void
+    {
+        $this->actingAsHealthWorker();
+        $resident = $this->createResident('Health', '1990-01-01');
+
+        $this->post(route('health-records.store'), [
+            'resident_id' => $resident->id,
+            'allergies' => 'éruption after NSAIDs',
+            'chronic_conditions' => 'type 2 diabetes',
+            'medical_history' => 'prior MRI',
+            'current_medications' => 'metformin 500 mg',
+            'disabilities' => 'limited mobility',
+            'family_medical_history' => 'history of COPD',
+            'notes' => 'follow up with ENT',
+            'emergency_contact_first_name' => 'émile',
+            'emergency_contact_middle_name' => 'de la Cruz',
+            'emergency_contact_last_name' => 'santos',
+            'emergency_contact_relationship' => 'sibling',
+        ])->assertSessionHasNoErrors()->assertRedirect(route('health-records.index'));
+
+        $this->assertDatabaseHas('health_records', [
+            'resident_id' => $resident->id,
+            'allergies' => 'Éruption after NSAIDs',
+            'chronic_conditions' => 'Type 2 diabetes',
+            'medical_history' => 'Prior MRI',
+            'current_medications' => 'Metformin 500 mg',
+            'disabilities' => 'Limited mobility',
+            'family_medical_history' => 'History of COPD',
+            'notes' => 'Follow up with ENT',
+            'emergency_contact_name' => 'Émile De la Cruz Santos',
+            'emergency_contact_relationship' => 'sibling',
+        ]);
+    }
+
+    public function test_health_record_update_capitalizes_requested_fields_and_preserves_empty_values(): void
+    {
+        $this->actingAsHealthWorker();
+        $resident = $this->createResident('Health', '1990-01-01');
+        $record = HealthRecord::create(['resident_id' => $resident->id]);
+
+        $this->put(route('health-records.update', $record), [
+            'resident_id' => $resident->id,
+            'allergies' => 'ßensitive to latex',
+            'chronic_conditions' => 'asthma',
+            'medical_history' => 'prior MRI',
+            'current_medications' => 'insulin',
+            'disabilities' => 'limited mobility',
+            'family_medical_history' => 'heart disease',
+            'notes' => '',
+            'emergency_contact_first_name' => 'ana',
+            'emergency_contact_middle_name' => '',
+            'emergency_contact_last_name' => 'reyes',
+        ])->assertSessionHasNoErrors()->assertRedirect(route('health-records.index'));
+
+        $this->assertDatabaseHas('health_records', [
+            'id' => $record->id,
+            'allergies' => 'SSensitive to latex',
+            'chronic_conditions' => 'Asthma',
+            'medical_history' => 'Prior MRI',
+            'current_medications' => 'Insulin',
+            'disabilities' => 'Limited mobility',
+            'family_medical_history' => 'Heart disease',
+            'notes' => null,
+            'emergency_contact_name' => 'Ana Reyes',
         ]);
     }
 
@@ -215,6 +317,52 @@ class HealthModuleRequirementsTest extends TestCase
             'id' => $childHealth->id,
             'resident_id' => $eligibleResident->id,
         ]);
+    }
+
+    public function test_senior_directory_shows_each_saved_id_on_desktop_and_mobile(): void
+    {
+        $this->actingAsHealthWorker();
+        foreach ([
+            'Maria' => 'SC-00/Ab-12',
+            'Zero' => '0',
+            'Unknown' => null,
+            'Blank' => '',
+            'Escaped' => 'SC-<A&B>',
+        ] as $name => $id) {
+            $resident = $this->createResident($name, '1950-01-01');
+            SeniorCitizen::create([
+                'resident_id' => $resident->id,
+                'osca_id_number' => $id,
+                'senior_status' => 'Active',
+            ]);
+        }
+
+        $response = $this->withoutVite()->get(route('senior-citizens.index'))->assertOk();
+        $document = new \DOMDocument;
+        $document->loadHTML('<?xml encoding="UTF-8">'.$response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+        $xpath = new \DOMXPath($document);
+
+        foreach ([
+            'Maria Test' => 'SC-00/Ab-12',
+            'Zero Test' => '0',
+            'Unknown Test' => '—',
+            'Blank Test' => '—',
+            'Escaped Test' => 'SC-<A&B>',
+        ] as $name => $id) {
+            $desktop = $xpath->query("//tr[.//p[normalize-space(.)='{$name}']]/td[2]")->item(0);
+            $mobile = $xpath->query("//article[.//h3[normalize-space(.)='{$name}']]")->item(0);
+
+            $this->assertNotNull($desktop);
+            $this->assertNotNull($mobile);
+            $mobileId = $xpath->query(".//div[p[normalize-space(.)='Senior ID']]/p[2]", $mobile)->item(0);
+            $this->assertNotNull($mobileId);
+            $this->assertSame($id, trim($desktop->textContent));
+            $this->assertSame($id, trim($mobileId->textContent));
+            $this->assertStringContainsString('ID: '.$id, $mobile->textContent);
+        }
+
+        $response->assertSee('SC-&lt;A&amp;B&gt;', false)
+            ->assertDontSee('SC-<A&B>', false);
     }
 
     public function test_senior_citizen_creation_requires_age_60_and_sets_registration_date_server_side(): void

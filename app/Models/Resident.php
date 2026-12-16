@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -36,6 +37,31 @@ class Resident extends Model
             'birth_date' => 'date',
             'is_household_head' => 'boolean',
         ];
+    }
+
+    public function scopeWhereNameMatches(Builder $query, string $search): Builder
+    {
+        $parts = preg_split('/[\s,]+/u', $search, -1, PREG_SPLIT_NO_EMPTY);
+
+        return $query->where(function (Builder $query) use ($search, $parts) {
+            $query->where('first_name', 'like', "%{$search}%")
+                ->orWhere('middle_name', 'like', "%{$search}%")
+                ->orWhere('last_name', 'like', "%{$search}%")
+                ->orWhere('suffix', 'like', "%{$search}%");
+
+            if ($parts && count($parts) > 1) {
+                $query->orWhere(function (Builder $query) use ($parts) {
+                    foreach ($parts as $part) {
+                        $query->where(function (Builder $query) use ($part) {
+                            $query->where('first_name', 'like', "%{$part}%")
+                                ->orWhere('middle_name', 'like', "%{$part}%")
+                                ->orWhere('last_name', 'like', "%{$part}%")
+                                ->orWhere('suffix', 'like', "%{$part}%");
+                        });
+                    }
+                });
+            }
+        });
     }
 
     public function household(): BelongsTo

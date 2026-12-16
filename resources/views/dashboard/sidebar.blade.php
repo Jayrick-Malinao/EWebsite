@@ -2,6 +2,8 @@
     $role = auth()->user()->role ?? null;
 @endphp
 
+@include('partials.toast-notifications')
+
 @if ($role === 'System Administrator')
 
     @include('dashboard.admin.sidebar')

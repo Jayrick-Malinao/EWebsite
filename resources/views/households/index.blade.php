@@ -928,7 +928,7 @@
             ================================================== --}}
             @if (session('success'))
 
-                <div class="clay-success mb-6 rounded-2xl px-4 py-3.5">
+                <div data-toast-fallback="success" class="clay-success mb-6 rounded-2xl px-4 py-3.5">
 
                     <div class="flex items-start gap-3">
 
@@ -962,7 +962,7 @@
             @endif
 
             @if (session('error'))
-                <div role="alert" class="mb-6 rounded-2xl border border-red-200 bg-red-50 px-4 py-3.5 text-sm font-semibold text-red-700">
+                <div data-toast-fallback="error" role="alert" class="mb-6 rounded-2xl border border-red-200 bg-red-50 px-4 py-3.5 text-sm font-semibold text-red-700">
                     {{ session('error') }}
                 </div>
             @endif
@@ -1031,10 +1031,11 @@
                         </svg>
 
                         <input
-                            type="search"
+                            type="text"
                             name="search"
+                            data-search-autocomplete
                             value="{{ $search }}"
-                            placeholder="Search household code, household head, address, or contact number..."
+                            placeholder="Search household head or address..."
                             aria-label="Search household records"
                             class="clay-input w-full rounded-xl py-3 pl-11 pr-4 text-sm outline-none"
                         >
@@ -1171,7 +1172,7 @@
 
                             @forelse ($households as $household)
 
-                                <tr class="clay-table-row border-b clay-divider last:border-b-0">
+                                <tr class="clay-table-row border-b clay-divider last:border-b-0" data-autocomplete-name="{{ $household->household_head_name }}" data-autocomplete-values="{{ json_encode(explode(',', $household->address ?? '')) }}">
 
                                     <td class="px-6 py-4">
 
@@ -1631,47 +1632,7 @@
 
             </section>
 
-            {{-- =================================================
-                 INFORMATION NOTICE
-            ================================================== --}}
-            <div class="clay-info mt-6 rounded-2xl p-4 sm:p-5">
-
-                <div class="flex items-start gap-3">
-
-                    <div
-                        class="clay-icon mt-0.5 h-9 w-9 rounded-xl bg-[#F6E8C8] text-[#8A6A28]"
-                    >
-                        <svg
-                            class="h-5 w-5"
-                            fill="none"
-                            stroke="currentColor"
-                            stroke-width="1.8"
-                            viewBox="0 0 24 24"
-                            aria-hidden="true"
-                        >
-                            <path
-                                stroke-linecap="round"
-                                stroke-linejoin="round"
-                                d="M12 9v4m0 4h.01M10.29 3.86l-8.18 14a2 2 0 0 0 1.73 3h16.32a2 2 0 0 0 1.73-3l-8.18-14a2 2 0 0 0-3.42 0Z"
-                            />
-                        </svg>
-                    </div>
-
-                    <div>
-
-                        <h3 class="text-sm font-bold text-[#8A6A28]">
-                            Household Records
-                        </h3>
-
-                        <p class="mt-1 text-xs leading-5 text-[#806B47]">
-                            Household information should be kept accurate and updated
-                            to support proper resident registration and health-center
-                            record management.
-                        </p>
-
-                    </div>
-
-                </div>
+            
 
             </div>
 

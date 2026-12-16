@@ -1390,7 +1390,7 @@
             ================================================== --}}
             @if (session('success'))
 
-                <div class="clay-success-alert mb-6 rounded-xl px-4 py-3 text-sm font-medium">
+                <div data-toast-fallback="success" class="clay-success-alert mb-6 rounded-xl px-4 py-3 text-sm font-medium">
 
                     {{ session('success') }}
 
@@ -1401,7 +1401,7 @@
 
             @if (session('error'))
 
-                <div class="clay-error-alert mb-6 rounded-xl px-4 py-3 text-sm font-medium">
+                <div data-toast-fallback="error" class="clay-error-alert mb-6 rounded-xl px-4 py-3 text-sm font-medium">
 
                     {{ session('error') }}
 
@@ -1708,7 +1708,10 @@
                                 id="search"
                                 name="search"
                                 value="{{ request('search') }}"
-                                placeholder="Search by name or email..."
+                                maxlength="255"
+                                data-search-autocomplete
+                                data-search-results="#staff-search-results"
+                                placeholder="Search by name..."
                                 class="w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-[#128C5A] focus:ring-2 focus:ring-[#128C5A]/20"
                             >
 
@@ -1778,6 +1781,7 @@
             </div>
 
 
+            <div id="staff-search-results">
             {{-- =================================================
                  DESKTOP STAFF TABLE
             ================================================== --}}
@@ -1876,7 +1880,7 @@
 
                             @forelse ($users as $user)
 
-                                <tr>
+                                <tr data-autocomplete-name="{{ $user->name }}" data-autocomplete-detail="{{ $user->email }}">
 
                                     {{-- Staff --}}
                                     <td class="whitespace-nowrap px-6 py-4">
@@ -2305,6 +2309,7 @@
 
             @endif
 
+            </div>
 
         </div>
 
@@ -2546,22 +2551,13 @@
             }
 
 
-            document
-                .querySelectorAll('.toggle-status-button')
-                .forEach(function (button) {
+            document.addEventListener('click', function (event) {
+                const button = event.target.closest('.toggle-status-button');
 
-                    button.addEventListener(
-                        'click',
-                        function () {
-
-                            openStatusModal(
-                                button
-                            );
-
-                        }
-                    );
-
-                });
+                if (button) {
+                    openStatusModal(button);
+                }
+            });
 
 
 

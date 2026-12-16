@@ -427,7 +427,7 @@
 
             {{-- FLASH MESSAGES --}}
             @if (session('success'))
-                <div class="clay-flash-success rounded-2xl px-4 py-3 text-sm" role="alert">
+                <div data-toast-fallback="success" class="clay-flash-success rounded-2xl px-4 py-3 text-sm" role="alert">
                     <div class="flex items-start gap-3">
                         <div class="clay-icon clay-icon-green mt-0.5 h-7 w-7 shrink-0 rounded-lg">
                             <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -440,7 +440,7 @@
             @endif
 
             @if (session('error'))
-                <div class="clay-flash-error rounded-2xl px-4 py-3 text-sm" role="alert">
+                <div data-toast-fallback="error" class="clay-flash-error rounded-2xl px-4 py-3 text-sm" role="alert">
                     <div class="flex items-start gap-3">
                         <div class="clay-icon clay-icon-danger mt-0.5 h-7 w-7 shrink-0 rounded-lg">
                             <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">

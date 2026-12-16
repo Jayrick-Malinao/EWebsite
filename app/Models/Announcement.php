@@ -18,6 +18,7 @@ class Announcement extends Model
         'status',
         'published_at',
         'created_by',
+        'submission_token',
     ];
 
     protected $casts = [
@@ -40,5 +41,32 @@ class Announcement extends Model
     {
         return $this->hasMany(AnnouncementSmsDelivery::class);
     }
-}
 
+    public function smsStatus(): string
+    {
+        $deliveries = $this->smsDeliveries;
+
+        if ($deliveries->isEmpty()) {
+            return 'Published';
+        }
+
+        $delivered = $deliveries->where('status', 'Delivered')->count();
+
+        if ($delivered === $deliveries->count()) {
+            return 'Sent';
+        }
+
+        if ($delivered > 0) {
+            return 'Partially Sent';
+        }
+
+        if ($deliveries->contains(fn (AnnouncementSmsDelivery $delivery): bool => in_array($delivery->status, ['Pending', 'Unknown'], true)
+            || ($delivery->status === 'Prepared' && $delivery->queue_token !== null))) {
+            return 'Sent';
+        }
+
+        return $deliveries->every(fn (AnnouncementSmsDelivery $delivery): bool => $delivery->status === 'Failed')
+            ? 'Failed'
+            : 'Published';
+    }
+}

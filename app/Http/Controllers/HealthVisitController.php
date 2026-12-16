@@ -26,9 +26,7 @@ class HealthVisitController extends Controller
             ->with('resident')
             ->when($search !== '', function ($query) use ($search) {
                 $query->whereHas('resident', function ($query) use ($search) {
-                    $query->where('first_name', 'like', "%{$search}%")
-                        ->orWhere('middle_name', 'like', "%{$search}%")
-                        ->orWhere('last_name', 'like', "%{$search}%");
+                    $query->whereNameMatches($search);
                 });
             })
             ->latest('visit_date')

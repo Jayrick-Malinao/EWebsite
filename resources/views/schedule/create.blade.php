@@ -347,7 +347,7 @@
                                 id="title"
                                 name="title"
                                 value="{{ old('title') }}"
-                                placeholder="e.g. Barangay Health Awareness Program"
+                                placeholder="E.g. Barangay Health Awareness Program"
                                 required
                                 maxlength="255"
                                 class="clay-input"
@@ -401,7 +401,7 @@
                         {{-- Location --}}
                         <div>
                             <label for="location" class="mb-2 block text-xs font-bold uppercase tracking-wider text-[#385C52]">Location</label>
-                            <input type="text" id="location" name="location" value="{{ old('location') }}" placeholder="e.g. Barangay Esperanza Health Center" maxlength="255" class="clay-input">
+                            <input type="text" id="location" name="location" value="{{ old('location') }}" placeholder="E.g. Barangay Esperanza Health Center" maxlength="255" class="clay-input">
                         </div>
 
                         {{-- Description --}}

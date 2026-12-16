@@ -74,25 +74,25 @@ class AnnouncementSmsSafetyTest extends TestCase
         $this->assertModelExists($delivery);
     }
 
-    public function test_confirmation_shows_prepared_and_uncertain_sms_without_claiming_success(): void
+    public function test_details_hide_manual_send_controls_and_do_not_claim_uncertain_delivery(): void
     {
         config(['services.unisms.enabled' => true, 'services.unisms.secret_key' => 'test-secret', 'services.unisms.sender_id' => 'TEST']);
         [$admin, $announcement, $delivery] = $this->createSmsDelivery();
 
         $this->actingAs($admin)->get(route('announcements.show', $announcement))
             ->assertOk()
-            ->assertSee('Double-check the announcement')
-            ->assertSee('Send 1 SMS')
-            ->assertSee(route('announcements.cancel', $announcement))
+            ->assertSee('SMS status')
+            ->assertDontSee(route('announcements.sms.send', $announcement))
+            ->assertDontSee(route('announcements.cancel', $announcement))
             ->assertDontSee('Announcement directory')
             ->assertDontSee('SMS controls and details');
 
         $delivery->update(['status' => 'Unknown', 'attempt_started_at' => now()]);
         $this->actingAs($admin)->get(route('announcements.show', $announcement))
             ->assertOk()
-            ->assertSee('No messages are ready to send')
+            ->assertSee('>Sending</p>', false)
             ->assertDontSee(route('announcements.cancel', $announcement))
-            ->assertDontSee('>Sent</button>', false);
+            ->assertDontSee('>Sent</p>', false);
     }
 
     public function test_sms_summary_does_not_expose_provider_details_or_manual_controls(): void
@@ -114,7 +114,7 @@ class AnnouncementSmsSafetyTest extends TestCase
         $response = $this->actingAs($admin)->get(route('announcements.show', $announcement));
 
         $response->assertOk()
-            ->assertSee('Pending: 1')
+            ->assertSee('>Sending</p>', false)
             ->assertDontSee('msg_details_123')
             ->assertDontSee('Last successful status check')
             ->assertDontSee('Check UniSMS status')
@@ -127,8 +127,8 @@ class AnnouncementSmsSafetyTest extends TestCase
 
         $this->actingAs($admin)->get(route('announcements.show', $announcement))
             ->assertOk()
-            ->assertSee('Unknown: 1')
-            ->assertDontSee('>Sent</button>', false);
+            ->assertSee('>Sending</p>', false)
+            ->assertDontSee('>Sent</p>', false);
     }
 
     public function test_sms_status_command_is_due_every_five_minutes(): void
@@ -178,7 +178,7 @@ class AnnouncementSmsSafetyTest extends TestCase
             ->assertSee('Announcement details')
             ->assertSee('Clinic schedule update')
             ->assertSee('The clinic will open at 9 AM tomorrow.')
-            ->assertSee('No SMS messages have been prepared for this announcement.');
+            ->assertDontSee('SMS status');
     }
 
     public function test_announcement_details_show_failed_count_without_exposing_sms_details(): void
@@ -240,7 +240,7 @@ class AnnouncementSmsSafetyTest extends TestCase
 
         $response
             ->assertOk()
-            ->assertSee('Failed: 1')
+            ->assertSee('>Failed</p>', false)
             ->assertDontSee('Failed delivery details')
             ->assertDontSee('UniSMS did not accept the request (HTTP 401): Unauthorized.')
             ->assertDontSee('639171234567');
@@ -515,10 +515,8 @@ class AnnouncementSmsSafetyTest extends TestCase
         Http::assertSentCount(1);
         $this->actingAs($admin)->get(route('announcements.show', $announcement))
             ->assertOk()
-            ->assertSee('Pending: 1')
-            ->assertSee('0 confirmed delivered out of 1 total.')
-            ->assertSee('>Sent</button>', false)
-            ->assertSee('Handset delivery may still be unconfirmed.')
+            ->assertSee('>Sending</p>', false)
+            ->assertDontSee('>Sent</p>', false)
             ->assertDontSee(route('announcements.cancel', $announcement));
     }
 
@@ -594,6 +592,67 @@ class AnnouncementSmsSafetyTest extends TestCase
         Http::assertSentCount(1);
     }
 
+    public function test_provider_validation_error_is_saved_without_the_secret(): void
+    {
+        Http::preventStrayRequests();
+        config(['services.unisms.enabled' => true, 'services.unisms.secret_key' => 'test-secret', 'services.unisms.sender_id' => 'TEST']);
+        [$admin, $announcement, $delivery] = $this->createSmsDelivery();
+        Http::fake(['unismsapi.com/api/sms' => Http::response([
+            'errors' => ['recipient' => ['Sender cannot reach this network. test-secret']],
+        ], 422)]);
+
+        $this->actingAs($admin)->post(route('announcements.sms.send', $announcement))->assertRedirect();
+
+        $this->assertSame('Failed', $delivery->fresh()->status);
+        $this->assertSame(422, $delivery->fresh()->provider_http_status);
+        $this->assertStringContainsString('Sender cannot reach this network', $delivery->fresh()->failure_reason);
+        $this->assertStringNotContainsString('test-secret', $delivery->fresh()->failure_reason);
+        Http::assertSentCount(1);
+    }
+
+    #[TestWith([615, false, true])]
+    #[TestWith([616, false, false])]
+    #[TestWith([280, true, true])]
+    #[TestWith([281, true, false])]
+    public function test_announcement_message_respects_provider_length_limits(int $bodyLength, bool $hasBracket, bool $accepted): void
+    {
+        Http::preventStrayRequests();
+        config(['services.unisms.enabled' => true, 'services.unisms.secret_key' => 'test-secret', 'services.unisms.sender_id' => 'TEST']);
+        Http::fake(['unismsapi.com/api/sms' => Http::response(['message' => [
+            'reference_id' => 'msg_length_test',
+            'status' => 'pending',
+        ]], 201)]);
+        [$admin, $announcement, $delivery] = $this->createSmsDelivery();
+        $announcement->update([
+            'title' => 'Clinic notice',
+            'message' => ($hasBracket ? '[' : '').str_repeat('a', $bodyLength - ($hasBracket ? 1 : 0)),
+        ]);
+
+        $this->actingAs($admin)->post(route('announcements.sms.send', $announcement))->assertRedirect();
+
+        $this->assertSame($accepted ? 'Pending' : 'Failed', $delivery->fresh()->status);
+        if ($accepted) {
+            Http::assertSentCount(1);
+        } else {
+            $this->assertStringContainsString($hasBracket ? '335' : '670', $delivery->fresh()->failure_reason);
+            Http::assertNothingSent();
+        }
+    }
+
+    public function test_announcement_rejects_unsupported_characters_without_sending(): void
+    {
+        Http::preventStrayRequests();
+        config(['services.unisms.enabled' => true, 'services.unisms.secret_key' => 'test-secret', 'services.unisms.sender_id' => 'TEST']);
+        [$admin, $announcement, $delivery] = $this->createSmsDelivery();
+        $announcement->update(['message' => 'Bring ₱100.']);
+
+        $this->actingAs($admin)->post(route('announcements.sms.send', $announcement))->assertRedirect();
+
+        $this->assertSame('Failed', $delivery->fresh()->status);
+        $this->assertStringContainsString('characters unsupported', $delivery->fresh()->failure_reason);
+        Http::assertNothingSent();
+    }
+
     #[TestWith(['pending', 'Pending'])]
     #[TestWith(['retrying', 'Pending'])]
     #[TestWith(['sent', 'Unknown'])]
@@ -665,7 +724,7 @@ class AnnouncementSmsSafetyTest extends TestCase
         ]);
         $this->actingAs($admin)->get(route('announcements.show', $announcement))
             ->assertOk()
-            ->assertSee('Failed: 1')
+            ->assertSee('>Failed</p>', false)
             ->assertDontSee('Message rejected by content filter.')
             ->assertDontSee('msg_filtered');
         Http::assertSentCount(1);
@@ -722,7 +781,7 @@ class AnnouncementSmsSafetyTest extends TestCase
         $this->assertNull($checks[2]->provider_reason);
         $this->actingAs($admin)->get(route('announcements.show', $announcement))
             ->assertOk()
-            ->assertSee('Retrying: 1')
+            ->assertSee('>Sending</p>', false)
             ->assertDontSee('Last reported provider detail')
             ->assertDontSee('test-secret')
             ->assertDontSee('Private announcement');
@@ -1040,11 +1099,8 @@ class AnnouncementSmsSafetyTest extends TestCase
         $response = $this->actingAs($admin)->get(route('announcements.show', $announcement));
 
         $response->assertOk()
-            ->assertSee('UniSMS reports 1 message sent;')
-            ->assertSee('0 confirmed delivered out of 2 total.')
-            ->assertSee('Handset delivery is not confirmed for messages reported as sent.')
-            ->assertSee('Pending: 0')
-            ->assertSee('Unknown: 1')
+            ->assertSee('>Sending</p>', false)
+            ->assertDontSee('>Sent</p>', false)
             ->assertDontSee('SMS controls and details');
         $this->assertDatabaseHas('announcement_sms_deliveries', [
             'id' => $delivery->id,
@@ -1067,9 +1123,8 @@ class AnnouncementSmsSafetyTest extends TestCase
 
         $this->actingAs($admin)->get(route('announcements.show', $announcement))
             ->assertOk()
-            ->assertSee('UniSMS reports 0 messages sent;')
-            ->assertSee('1 confirmed delivered out of 2 total.')
-            ->assertSee('Pending: 1');
+            ->assertSee('>Partially Sent</p>', false)
+            ->assertDontSee('>Sent</p>', false);
     }
 
     #[TestWith([401, 'authentication failed'])]
@@ -1203,7 +1258,7 @@ class AnnouncementSmsSafetyTest extends TestCase
         $this->actingAs(User::query()->where('role', 'System Administrator')->firstOrFail())
             ->get(route('announcements.show', $announcement))
             ->assertOk()
-            ->assertSee('Pending: 2')
+            ->assertSee('>Sending</p>', false)
             ->assertDontSee('Latest provider responses');
         Http::assertSentCount(1);
         Http::assertNotSent(fn ($request) => $request->method() !== 'GET');
@@ -1289,8 +1344,7 @@ class AnnouncementSmsSafetyTest extends TestCase
         $this->assertSame('Pending', $retrying->fresh()->status);
         $this->actingAs($admin)->get(route('announcements.show', $announcement))
             ->assertOk()
-            ->assertSee('Retrying: 1')
-            ->assertSee('Failed: 1')
+            ->assertSee('>Sending</p>', false)
             ->assertDontSee('Provider is retrying.')
             ->assertDontSee('Content rejected.');
         $this->assertDatabaseCount('announcement_sms_deliveries', 4);
@@ -1750,5 +1804,61 @@ class AnnouncementSmsSafetyTest extends TestCase
         ], $attributes));
 
         return [$admin, $announcement, $delivery];
+    }
+
+    public function test_sms_removes_urls_but_preserves_original_announcement_content(): void
+    {
+        config([
+            'services.unisms.enabled' => true,
+            'services.unisms.secret_key' => 'test-secret',
+            'services.unisms.sender_id' => 'TEST',
+        ]);
+
+        [$admin, $announcement, $delivery] = $this->createSmsDelivery();
+
+        $originalTitle = 'Clinic notice https://example.com';
+        $originalMessage = 'Please visit www.example.com for details. Bring your health card.';
+
+        $announcement->update([
+            'title' => $originalTitle,
+            'message' => $originalMessage,
+        ]);
+
+        Http::fake([
+            'unismsapi.com/api/sms' => Http::response([
+                'message' => [
+                    'reference_id' => 'msg_url_test',
+                    'status' => 'pending',
+                ],
+            ], 201),
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('announcements.sms.send', $announcement))
+            ->assertRedirect(route('announcements.show', $announcement));
+
+        Http::assertSent(function ($request): bool {
+            return $request->method() === 'POST'
+                && $request['content'] ===
+                    'BARANGAY ESPERANZA HEALTH CENTER '
+                    .'NORMAL: Clinic notice '
+                    .'Please visit for details. Bring your health card.'
+                && ! str_contains($request['content'], 'https://')
+                && ! str_contains($request['content'], 'www.');
+        });
+
+        $this->assertDatabaseHas('announcements', [
+            'id' => $announcement->id,
+            'title' => $originalTitle,
+            'message' => $originalMessage,
+        ]);
+
+        $this->assertDatabaseHas('announcement_sms_deliveries', [
+            'id' => $delivery->id,
+            'status' => 'Pending',
+            'provider_reference' => 'msg_url_test',
+        ]);
+
+        Http::assertSentCount(1);
     }
 }

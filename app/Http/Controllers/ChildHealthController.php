@@ -32,10 +32,7 @@ class ChildHealthController extends Controller
                         ->orWhere('breastfeeding_status', 'like', "%{$search}%")
                         ->orWhere('deworming_status', 'like', "%{$search}%")
                         ->orWhereHas('resident', function ($residentQuery) use ($search) {
-                            $residentQuery
-                                ->where('first_name', 'like', "%{$search}%")
-                                ->orWhere('middle_name', 'like', "%{$search}%")
-                                ->orWhere('last_name', 'like', "%{$search}%");
+                            $residentQuery->whereNameMatches($search);
                         });
                 });
             })

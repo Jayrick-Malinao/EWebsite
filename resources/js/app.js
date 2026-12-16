@@ -1,4 +1,6 @@
 import Alpine from 'alpinejs';
+import './search-autocomplete';
+import './toast-notifications';
 
 window.Alpine = Alpine;
 
@@ -243,28 +245,27 @@ const formatMobileNumberForDisplay = (value) => {
 
 const formatLocalMobileNumber = (value) => {
     const normalized = normalizeMobileNumber(value);
-    const digits = /^639\d{9}$/.test(normalized)
+    return /^639\d{9}$/.test(normalized)
         ? `0${normalized.slice(2)}`
         : value.replace(/\D/g, '').slice(0, 11);
-
-    return [digits.slice(0, 4), digits.slice(4, 8), digits.slice(8)]
-        .filter(Boolean)
-        .join('-');
 };
 
 const prepareLocalMobileInput = (input, preserveCaret = false) => {
     const caret = input.selectionStart ?? input.value.length;
     const digitsBeforeCaret = input.value.slice(0, caret).replace(/\D/g, '').length;
-    const formatted = formatLocalMobileNumber(input.value);
+    const normalized = normalizeMobileNumber(input.value);
+    const formatted = preserveCaret || /^639\d{9}$/.test(normalized)
+        ? formatLocalMobileNumber(input.value)
+        : input.value;
 
     input.type = 'tel';
     input.inputMode = 'numeric';
-    input.maxLength = 13;
-    input.placeholder = '09XX-XXXX-XXX';
+    input.maxLength = 11;
+    input.placeholder = '09171234567';
     input.title = 'Enter an 11-digit mobile number starting with 09.';
     input.value = formatted;
     input.setCustomValidity(
-        formatted !== '' && !/^09\d{2}-\d{4}-\d{3}$/.test(formatted)
+        formatted !== '' && !/^09\d{9}$/.test(formatted)
             ? 'Enter an 11-digit mobile number starting with 09.'
             : '',
     );
@@ -319,10 +320,33 @@ const prepareSearchInput = (input) => {
     input.maxLength = 255;
 };
 
+const capitalizeFirstLetter = (input) => {
+    const match = input.value.match(/^(\s*)(\p{L})/u);
+    if (!match) {
+        return;
+    }
+
+    const uppercase = match[2].toUpperCase();
+    if (uppercase === match[2]) {
+        return;
+    }
+
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+    const firstLetterEnd = match[0].length;
+    const offset = uppercase.length - match[2].length;
+    input.value = match[1] + uppercase + input.value.slice(firstLetterEnd);
+
+    if (start !== null && end !== null) {
+        const adjust = (position) => position >= firstLetterEnd ? position + offset : position;
+        input.setSelectionRange(adjust(start), adjust(end));
+    }
+};
+
 const installFormInputFormatting = () => {
     document.querySelectorAll('input[name]').forEach((input) => {
         if (isPersonNameInput(input)) {
-            input.style.textTransform = 'capitalize';
+            input.style.textTransform = input.hasAttribute('data-capitalize-first') ? 'none' : 'capitalize';
             validatePersonNameInput(input);
         }
 
@@ -341,7 +365,7 @@ const installFormInputFormatting = () => {
     document.addEventListener('focusin', (event) => {
         if (event.target instanceof HTMLInputElement) {
             if (isPersonNameInput(event.target)) {
-                event.target.style.textTransform = 'capitalize';
+                event.target.style.textTransform = event.target.hasAttribute('data-capitalize-first') ? 'none' : 'capitalize';
                 validatePersonNameInput(event.target);
             }
 
@@ -357,6 +381,11 @@ const installFormInputFormatting = () => {
 
     document.addEventListener('input', (event) => {
         const input = event.target;
+        if ((input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement)
+            && input.hasAttribute('data-capitalize-first') && !event.isComposing) {
+            capitalizeFirstLetter(input);
+        }
+
         if (!(input instanceof HTMLInputElement)) {
             return;
         }
@@ -373,6 +402,11 @@ const installFormInputFormatting = () => {
     });
 
     document.addEventListener('compositionend', (event) => {
+        if ((event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
+            && event.target.hasAttribute('data-capitalize-first')) {
+            capitalizeFirstLetter(event.target);
+        }
+
         if (event.target instanceof HTMLInputElement) {
             filterFormInput(event.target);
         }

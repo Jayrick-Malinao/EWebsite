@@ -36,9 +36,7 @@ class ResidentController extends Controller
             ->with('household')
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($query) use ($search) {
-                    $query->where('first_name', 'like', "%{$search}%")
-                        ->orWhere('middle_name', 'like', "%{$search}%")
-                        ->orWhere('last_name', 'like', "%{$search}%")
+                    $query->whereNameMatches($search)
                         ->orWhere('philhealth_number', 'like', "%{$search}%")
                         ->orWhere('contact_number', 'like', "%{$search}%");
                 });

@@ -320,6 +320,7 @@
             <form id="announcementForm" action="{{ route('announcements.store') }}" method="POST">
                 @csrf
                 <input type="hidden" name="preview_hash" id="previewHash">
+                <input type="hidden" name="submission_token" value="{{ old('submission_token', (string) \Illuminate\Support\Str::uuid()) }}">
 
                 <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
 
@@ -353,7 +354,7 @@
                                         value="{{ old('title') }}"
                                         maxlength="255"
                                         required
-                                        placeholder="e.g. Free Medical Check-up for Senior Citizens"
+                                        placeholder="E.g. Free Medical Check-up for Senior Citizens"
                                         class="clay-input"
                                     >
                                     @error('title')
@@ -471,7 +472,7 @@
                                                 value="{{ old('min_age') }}"
                                                 min="0"
                                                 max="255"
-                                                placeholder="e.g. 18"
+                                                placeholder="E.g. 18"
                                                 class="clay-input"
                                             >
                                             @error('min_age')
@@ -490,7 +491,7 @@
                                                 value="{{ old('max_age') }}"
                                                 min="0"
                                                 max="255"
-                                                placeholder="e.g. 59"
+                                                placeholder="E.g. 59"
                                                 class="clay-input"
                                             >
                                             @error('max_age')
@@ -615,11 +616,11 @@
                             </div>
                         </section>
 
-                        {{-- PUBLISH ACTIONS --}}
+                        {{-- SEND ACTIONS --}}
                         <section class="clay-card p-5 sm:p-6">
                             <div class="mb-4">
-                                <h3 class="text-base font-bold text-[#164238]">Publish Announcement</h3>
-                                <p class="mt-1 text-xs text-[#6D817A]">The announcement will be saved for the selected residents. Publishing will not send SMS messages.</p>
+                                <h3 class="text-base font-bold text-[#164238]">Send Announcement</h3>
+                                <p class="mt-1 text-xs text-[#6D817A]">Publish the announcement and send SMS notifications to eligible recipients.</p>
                             </div>
 
                             <div class="space-y-3">
@@ -631,7 +632,7 @@
                                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 12L3 21l18-9L3 3l3 9zm0 0h7.5" />
                                     </svg>
-                                    Publish Announcement
+                                    <span>Send Announcement</span>
                                 </button>
 
                                 <a
@@ -882,7 +883,14 @@
             }
 
             const form = document.getElementById('announcementForm');
+            const publishButton = document.getElementById('publishButton');
+            let submitting = false;
             form?.addEventListener('submit', function (event) {
+                if (submitting) {
+                    event.preventDefault();
+                    return;
+                }
+
                 if (targetType.value === 'specific' && selectedResidents.size === 0) {
                     event.preventDefault();
                     if (residentSearchError) {
@@ -891,9 +899,22 @@
                     residentSearch?.focus();
                 } else if (!previewHash.value) {
                     event.preventDefault();
-                    recipientPreview.textContent = 'Please wait for a valid recipient preview before publishing.';
-                } else if (residentSearchError) {
-                    residentSearchError.classList.add('hidden');
+                    recipientPreview.textContent = 'Please wait for a valid recipient preview before sending.';
+                } else {
+                    residentSearchError?.classList.add('hidden');
+                    submitting = true;
+                    publishButton.disabled = true;
+                    publishButton.querySelector('span').textContent = 'Sending Announcement...';
+                    form.setAttribute('aria-busy', 'true');
+                }
+            });
+
+            window.addEventListener('pageshow', function (event) {
+                if (event.persisted) {
+                    submitting = false;
+                    publishButton.disabled = false;
+                    publishButton.querySelector('span').textContent = 'Send Announcement';
+                    form.removeAttribute('aria-busy');
                 }
             });
 

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\HealthRecord;
 use App\Models\Household;
 use App\Models\Resident;
 use App\Models\User;
@@ -31,6 +32,54 @@ class FormInputValidationTest extends TestCase
             PhilippineMobileNumberFormatter::formatForDisplay('12345')
         );
         $this->assertNull(PhilippineMobileNumberFormatter::formatForDisplay(null));
+    }
+
+    public function test_mobile_numbers_use_local_digits_in_form_inputs_without_changing_invalid_values(): void
+    {
+        $this->assertSame('09171234567', PhilippineMobileNumberFormatter::formatForLocalInput('639171234567'));
+        $this->assertSame('09171234567', PhilippineMobileNumberFormatter::formatForLocalInput('0917-1234-567'));
+        $this->assertSame('invalid', PhilippineMobileNumberFormatter::formatForLocalInput('invalid'));
+        $this->assertNull(PhilippineMobileNumberFormatter::formatForLocalInput(null));
+    }
+
+    public function test_contact_inputs_in_create_and_edit_forms_use_local_digits(): void
+    {
+        $this->withoutVite()->actingAs(User::factory()->create(['role' => 'System Administrator', 'status' => 'active']));
+        $household = Household::create([
+            'household_code' => 'HH-000001',
+            'household_head_name' => 'Maria Santos',
+            'address' => 'Purok 2, Esperanza, Pilar, Sorsogon',
+            'status' => 'Active',
+        ]);
+        $resident = Resident::create([
+            'household_id' => $household->id,
+            'is_household_head' => true,
+            'first_name' => 'Maria',
+            'last_name' => 'Santos',
+            'birth_date' => '1990-01-01',
+            'gender' => 'Female',
+            'contact_number' => '639171234567',
+        ]);
+        $record = HealthRecord::create(['resident_id' => $resident->id, 'emergency_contact_number' => '639171234567']);
+
+        foreach ([
+            [route('households.create'), 'household_head[contact_number]', ''],
+            [route('households.edit', $household), 'household_head[contact_number]', '09171234567'],
+            [route('residents.create'), 'contact_number', ''],
+            [route('residents.edit', $resident), 'contact_number', '09171234567'],
+            [route('health-records.create'), 'emergency_contact_number', ''],
+            [route('health-records.edit', $record), 'emergency_contact_number', '09171234567'],
+        ] as [$url, $name, $value]) {
+            $response = $this->get($url)->assertOk();
+            $document = new \DOMDocument;
+            $document->loadHTML('<?xml encoding="UTF-8">'.$response->getContent(), LIBXML_NOERROR | LIBXML_NOWARNING);
+            $input = (new \DOMXPath($document))->query("//input[@name='{$name}']")->item(0);
+
+            $this->assertNotNull($input);
+            $this->assertSame($value, $input->getAttribute('value'));
+            $this->assertSame('11', $input->getAttribute('maxlength'));
+            $this->assertTrue($input->hasAttribute('data-local-mobile'));
+        }
     }
 
     public function test_person_names_allow_unicode_letters_and_valid_separators_only(): void
@@ -109,7 +158,7 @@ class FormInputValidationTest extends TestCase
             ->assertDontSee('House Number / Street')
             ->assertDontSee("Choose the household's Purok if known.")
             ->assertSee('Select Purok')
-            ->assertSee('placeholder="09XX-XXXX-XXX"', false)
+            ->assertSee('placeholder="09171234567"', false)
             ->assertSee('title="Enter an 11-digit mobile number starting with 09."', false);
 
         $payload = $this->validHouseholdPayload();
@@ -159,7 +208,7 @@ class FormInputValidationTest extends TestCase
             ->assertSee('Esperanza')
             ->assertSee('Pilar')
             ->assertSee('Sorsogon')
-            ->assertSee('+6391 8711 3445');
+            ->assertSee('09187113445');
 
         $household = Household::query()->firstOrFail();
         $head = $household->residents()

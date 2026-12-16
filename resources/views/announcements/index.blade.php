@@ -223,9 +223,237 @@
             box-shadow: 5px 5px 12px rgba(107, 134, 124, 0.11), -5px -5px 12px rgba(255, 255, 255, 0.88);
         }
 
+        .announcement-metrics {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+            margin-bottom: 18px;
+        }
+
+        .announcement-metric {
+            display: flex;
+            min-width: 0;
+            min-height: 84px;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.9);
+            border-radius: 19px;
+            background: linear-gradient(145deg, #F8FCFA, #EAF2EE);
+            box-shadow: 5px 5px 12px rgba(107, 134, 124, 0.12), -5px -5px 12px rgba(255, 255, 255, 0.9);
+        }
+
+        .announcement-metric-copy { min-width: 0; }
+        .announcement-metric-label { color: var(--text-muted); font-size: 0.67rem; font-weight: 700; }
+        .announcement-metric-value { margin-top: 5px; color: var(--text); font-size: 1.35rem; font-weight: 800; line-height: 1; }
+        .announcement-metric-detail { margin-top: 5px; color: var(--text-muted); font-size: 0.62rem; }
+
+        .announcement-metric-icon {
+            display: inline-flex;
+            width: 42px;
+            height: 42px;
+            flex: 0 0 42px;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid rgba(255, 255, 255, 0.8);
+            border-radius: 15px;
+            box-shadow: 3px 3px 8px rgba(107, 134, 124, 0.12), -3px -3px 8px rgba(255, 255, 255, 0.9);
+        }
+
+        .announcement-metric--green .announcement-metric-icon { color: var(--primary-dark); background: #DDF1E8; }
+        .announcement-metric--accent .announcement-metric-icon { color: #B9681E; background: #FCEFD9; }
+        .announcement-metric--soft .announcement-metric-icon { color: #557267; background: #E8F0EC; }
+        .announcement-metric--deep .announcement-metric-icon { color: #0F6F5A; background: #D9EEE5; }
+
+        .announcement-dashboard-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr);
+            gap: 16px;
+        }
+
+        .announcement-desktop-list { grid-column: 1; grid-row: 1; }
+        .announcement-mobile-list { grid-column: 1; grid-row: 1; }
+        .announcement-overview { grid-column: 1; grid-row: 2; display: grid; align-content: start; gap: 14px; }
+
+        .announcement-panel-heading {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .announcement-panel-icon {
+            display: inline-flex;
+            width: 32px;
+            height: 32px;
+            flex: 0 0 32px;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid rgba(255, 255, 255, 0.88);
+            border-radius: 11px;
+            background: linear-gradient(145deg, #E7F5EE, #D9ECE4);
+            color: var(--primary-dark);
+            box-shadow: 3px 3px 7px rgba(107, 134, 124, 0.1), -3px -3px 7px rgba(255, 255, 255, 0.88);
+        }
+
+        .announcement-table-title {
+            display: flex;
+            min-width: 0;
+            align-items: flex-start;
+            gap: 10px;
+        }
+
+        .announcement-record-icon {
+            display: inline-flex;
+            width: 34px;
+            height: 34px;
+            flex: 0 0 34px;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid rgba(255, 255, 255, 0.88);
+            border-radius: 12px;
+            background: linear-gradient(145deg, #E7F5EE, #D9ECE4);
+            color: var(--primary-dark);
+            box-shadow: 3px 3px 7px rgba(107, 134, 124, 0.1), -3px -3px 7px rgba(255, 255, 255, 0.88);
+        }
+
+        .announcement-priority-badge,
+        .announcement-status-badge {
+            display: inline-flex;
+            align-items: center;
+            border: 1px solid transparent;
+            border-radius: 999px;
+            padding: 3px 7px;
+            font-size: 0.62rem;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .announcement-priority-badge--important { color: #9A5A18; background: #FCF1DF; border-color: #F3DEC0; }
+        .announcement-priority-badge--urgent { color: #A52A2A; background: #FCEFED; border-color: #F4D6D1; }
+        .announcement-status-badge--published { color: #0F6F5A; background: #DDF1E8; border-color: #CDE9DC; }
+        .announcement-status-badge--draft { color: #9A5A18; background: #FCF1DF; border-color: #F3DEC0; }
+        .announcement-status-badge--archived { color: #60756D; background: #E9F0EC; border-color: #DCE7E1; }
+
+        .announcement-status-line {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 5px;
+            margin-top: 5px;
+        }
+
+        .announcement-overview-card {
+            padding: 16px;
+        }
+
+        .announcement-overview-content {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 18px;
+            padding: 16px 0 2px;
+        }
+
+        .announcement-donut {
+            display: grid;
+            width: 132px;
+            height: 132px;
+            flex: 0 0 132px;
+            place-items: center;
+            border-radius: 50%;
+            background: conic-gradient(
+                var(--primary) 0 var(--published-stop),
+                #E87928 var(--published-stop) var(--draft-stop),
+                #B7C7C0 var(--draft-stop) 100%
+            );
+            box-shadow: 3px 3px 9px rgba(107, 134, 124, 0.14), -3px -3px 9px rgba(255, 255, 255, 0.9);
+        }
+
+        .announcement-donut--empty { background: #EAF2EE; }
+
+        .announcement-donut-center {
+            display: flex;
+            width: 84px;
+            height: 84px;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid rgba(255, 255, 255, 0.92);
+            border-radius: 50%;
+            background: linear-gradient(145deg, #F8FCFA, #EDF5F0);
+            box-shadow: inset 2px 2px 6px rgba(107, 134, 124, 0.08), 1px 1px 3px rgba(255, 255, 255, 0.9);
+        }
+
+        .announcement-donut-total { color: var(--text); font-size: 1.15rem; font-weight: 800; line-height: 1.1; }
+        .announcement-donut-label { margin-top: 3px; color: var(--text-muted); font-size: 0.65rem; }
+        .announcement-chart-legend { display: grid; gap: 11px; min-width: 0; }
+        .announcement-chart-legend-item { display: flex; align-items: flex-start; gap: 7px; color: var(--text-secondary); font-size: 0.67rem; }
+        .announcement-chart-legend-value { display: block; margin-top: 2px; color: var(--text-muted); font-size: 0.62rem; }
+        .announcement-chart-dot { width: 8px; height: 8px; flex: 0 0 8px; margin-top: 3px; border-radius: 50%; }
+        .announcement-chart-dot--published { background: var(--primary); }
+        .announcement-chart-dot--draft { background: var(--accent); }
+        .announcement-chart-dot--archived { background: #9AADA5; }
+
+        .announcement-quick-info {
+            display: flex;
+            align-items: flex-start;
+            gap: 11px;
+            padding: 15px;
+            border: 1px solid rgba(255, 255, 255, 0.9);
+            border-radius: 20px;
+            background: linear-gradient(145deg, #E8F5EF, #DDEEE6);
+            box-shadow: 5px 5px 12px rgba(107, 134, 124, 0.12), -5px -5px 12px rgba(255, 255, 255, 0.9);
+        }
+
+        .announcement-quick-info-icon {
+            display: inline-flex;
+            width: 32px;
+            height: 32px;
+            flex: 0 0 32px;
+            align-items: center;
+            justify-content: center;
+            border-radius: 11px;
+            background: rgba(22, 139, 112, 0.12);
+            color: var(--primary-dark);
+        }
+
+        .announcement-quick-info-title { color: var(--text); font-size: 0.78rem; font-weight: 800; }
+        .announcement-quick-info-copy { margin-top: 4px; color: var(--text-secondary); font-size: 0.68rem; line-height: 1.5; }
+        .announcement-quick-info-credit { margin-top: 8px; color: var(--primary-dark); font-size: 0.65rem; font-weight: 700; }
+        .announcement-quick-info-error { margin-top: 4px; color: var(--text-muted); font-size: 0.61rem; line-height: 1.4; }
+
+        @media (min-width: 640px) {
+            .announcement-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+        }
+
+        @media (min-width: 1024px) {
+            .announcement-mobile-list { display: none; }
+        }
+
+        @media (min-width: 1180px) {
+            .announcement-dashboard-grid {
+                grid-template-columns: minmax(0, 1.65fr) minmax(270px, 0.85fr);
+                align-items: start;
+            }
+
+            .announcement-desktop-list { grid-column: 1; grid-row: 1; }
+            .announcement-overview { grid-column: 2; grid-row: 1; }
+        }
+
         @media (max-width: 1023px) {
             .clay-heading-accent { display: none; }
             main { padding-left: 0; }
+        }
+
+        @media (max-width: 420px) {
+            .announcement-metric { min-height: 78px; padding: 11px; }
+            .announcement-metric-icon { width: 36px; height: 36px; flex-basis: 36px; }
+            .announcement-metric-label { font-size: 0.61rem; }
+            .announcement-metric-value { font-size: 1.2rem; }
+            .announcement-overview-content { gap: 12px; }
+            .announcement-donut { width: 112px; height: 112px; flex-basis: 112px; }
+            .announcement-donut-center { width: 72px; height: 72px; }
         }
     </style>
 </head>
@@ -329,7 +557,7 @@
 
             {{-- MESSAGES --}}
             @if (session('success'))
-                <div class="clay-card mb-6 rounded-2xl border-l-4 border-l-[#168B70] p-4 text-sm text-[#0F6F5A]">
+                <div data-toast-fallback="success" class="clay-card mb-6 rounded-2xl border-l-4 border-l-[#168B70] p-4 text-sm text-[#0F6F5A]">
                     <div class="flex items-center gap-3">
                         <div class="clay-icon clay-icon-green h-8 w-8 rounded-xl">
                             <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
@@ -342,7 +570,7 @@
             @endif
 
             @if (session('error'))
-                <div class="clay-danger mb-6 rounded-2xl p-4 text-sm">
+                <div data-toast-fallback="error" class="clay-danger mb-6 rounded-2xl p-4 text-sm">
                     <div class="flex items-center gap-3">
                         <div class="clay-icon h-8 w-8 rounded-xl bg-white text-[#B42323]">
                             <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
@@ -355,82 +583,74 @@
             @endif
 
             {{-- SUMMARY STATS --}}
-            <section class="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                <div class="clay-card p-5">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <p class="text-xs font-bold uppercase tracking-wider text-[#6D817A]">Total Announcements</p>
-                            <p class="mt-2 text-3xl font-bold text-[#164238]">{{ $announcements->total() }}</p>
-                        </div>
-                        <div class="clay-icon clay-icon-green h-12 w-12 rounded-2xl">
-                            <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-5a2 2 0 00-2 2v9a2 2 0 002 2h5z" />
-                            </svg>
-                        </div>
+            <section class="announcement-metrics" aria-label="Announcement summary">
+                <article class="announcement-metric announcement-metric--green">
+                    <div class="announcement-metric-copy">
+                        <p class="announcement-metric-label">Total Announcements</p>
+                        <p class="announcement-metric-value">{{ number_format($announcements->total()) }}</p>
+                        <p class="announcement-metric-detail">All records</p>
                     </div>
-                </div>
+                    <div class="announcement-metric-icon" aria-hidden="true">
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-5a2 2 0 00-2 2v9a2 2 0 002 2h5z" />
+                        </svg>
+                    </div>
+                </article>
 
-                <div class="clay-card p-5">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <p class="text-xs font-bold uppercase tracking-wider text-[#6D817A]">Published</p>
-                            <p class="mt-2 text-3xl font-bold text-[#126647]">{{ $publishedCount }}</p>
-                        </div>
-                        <div class="clay-icon h-12 w-12 rounded-2xl bg-[#E7F7EF] text-[#126647]">
-                            <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-                            </svg>
-                        </div>
+                <article class="announcement-metric announcement-metric--soft">
+                    <div class="announcement-metric-copy">
+                        <p class="announcement-metric-label">This Week</p>
+                        <p class="announcement-metric-value">{{ number_format($thisWeekCount) }}</p>
+                        <p class="announcement-metric-detail">Created this week</p>
                     </div>
-                </div>
+                    <div class="announcement-metric-icon" aria-hidden="true">
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M8 3v3m8-3v3M4.5 9h15M6 5h12a1.5 1.5 0 011.5 1.5v12A1.5 1.5 0 0118 20H6a1.5 1.5 0 01-1.5-1.5v-12A1.5 1.5 0 016 5Z" />
+                        </svg>
+                    </div>
+                </article>
 
-                <div class="clay-card p-5">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <p class="text-xs font-bold uppercase tracking-wider text-[#6D817A]">Urgent</p>
-                            <p class="mt-2 text-3xl font-bold text-[#B42323]">{{ $urgentCount }}</p>
-                        </div>
-                        <div class="clay-icon h-12 w-12 rounded-2xl bg-[#FCEFED] text-[#B42323]">
-                            <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3.75h.007v.008H12v-.008ZM10.29 3.86l-7.82 13.5A1.875 1.875 0 0 0 4.095 20.2h15.81a1.875 1.875 0 0 0 1.624-2.84l-7.82-13.5a1.875 1.875 0 0 0-3.248 0Z" />
-                            </svg>
-                        </div>
+                <article class="announcement-metric announcement-metric--accent">
+                    <div class="announcement-metric-copy">
+                        <p class="announcement-metric-label">Important Notices</p>
+                        <p class="announcement-metric-value">{{ number_format($importantCount) }}</p>
+                        <p class="announcement-metric-detail">Important and urgent</p>
                     </div>
-                </div>
+                    <div class="announcement-metric-icon" aria-hidden="true">
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m0 3.75h.008v.008H12v-.008ZM10.29 3.86l-7.82 13.5A1.875 1.875 0 004.095 20.2h15.81a1.875 1.875 0 001.624-2.84l-7.82-13.5a1.875 1.875 0 00-3.248 0Z" />
+                        </svg>
+                    </div>
+                </article>
 
-                <div class="clay-card p-5">
-                    <div class="flex items-center justify-between">
-                        <div>
-                            <p class="text-xs font-bold uppercase tracking-wider text-[#6D817A]">SMS Credits</p>
-                            @if ($smsBalance['available'])
-                                <p class="mt-2 text-3xl font-bold text-[#E87928]">{{ number_format($smsBalance['sms_credits']) }}</p>
-                                <p class="mt-1 text-[11px] font-semibold text-[#6D817A]">Account: {{ $smsBalance['status'] }}</p>
-                            @else
-                                <p class="mt-2 text-lg font-bold text-[#6D817A]">Unavailable</p>
-                                <p class="mt-1 text-[11px] text-[#6D817A]">{{ $smsBalance['message'] }}</p>
-                            @endif
-                        </div>
-                        <div class="clay-icon h-12 w-12 rounded-2xl bg-[#FCF7ED] text-[#E87928]">
-                            <svg class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M8.625 9.75h6.75m-6.75 3h4.125m-7.875 3.75 1.8-1.8a1.125 1.125 0 0 1 .795-.33h8.73a2.25 2.25 0 0 0 2.25-2.25V6.75a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 6.75v5.37a2.25 2.25 0 0 0 2.25 2.25v1.38Z" />
-                            </svg>
-                        </div>
+                <article class="announcement-metric announcement-metric--deep">
+                    <div class="announcement-metric-copy">
+                        <p class="announcement-metric-label">Recipients</p>
+                        <p class="announcement-metric-value">{{ number_format($recipientCount) }}</p>
+                        <p class="announcement-metric-detail">Across all announcements</p>
                     </div>
-                </div>
+                    <div class="announcement-metric-icon" aria-hidden="true">
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M16 19h5v-1.5a3.5 3.5 0 00-5.8-2.63M16 19H8m8 0v-1.5c0-.84-.2-1.64-.55-2.33M8 19H3v-1.5a3.5 3.5 0 015.8-2.63M8 19v-1.5c0-.84.2-1.64.55-2.33m0 0a5 5 0 016.9 0M15 7a3 3 0 11-6 0 3 3 0 016 0Zm5 3a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0ZM9 10a2.5 2.5 0 11-5 0 2.5 2.5 0 015 0Z" />
+                        </svg>
+                    </div>
+                </article>
             </section>
 
-            {{-- DESKTOP TABLE --}}
-            <section class="clay-table hidden lg:block">
+            <div class="announcement-dashboard-grid">
+
+            {{-- DESKTOP RECENT ANNOUNCEMENTS --}}
+            <section class="clay-table announcement-desktop-list hidden lg:block">
                 <div class="flex items-center justify-between border-b border-white/70 px-6 py-5">
-                    <div class="flex items-center gap-3">
-                        <div class="clay-icon clay-icon-green h-10 w-10 rounded-xl">
+                    <div class="announcement-panel-heading">
+                        <div class="announcement-panel-icon">
                             <svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
                                 <path stroke-linecap="round" stroke-linejoin="round" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-5a2 2 0 00-2 2v9a2 2 0 002 2h5z" />
                             </svg>
                         </div>
                         <div>
-                            <h3 class="text-base font-bold text-[#164238]">Published Announcements</h3>
-                            <p class="mt-0.5 text-xs text-[#6D817A]">Health center advisories and delivery tracking.</p>
+                            <h3 class="text-base font-bold text-[#164238]">Recent Announcements</h3>
+                            <p class="mt-0.5 text-xs text-[#6D817A]">Latest health center updates and advisories.</p>
                         </div>
                     </div>
 
@@ -469,26 +689,49 @@
                                             'children' => 'Children',
                                             'pregnant' => 'Pregnant Residents',
                                             'postnatal' => 'Postnatal Residents',
-                                            'postnatal' => 'Postnatal Residents',
                                             'general' => 'All Active Residents',
                                             'age_bracket' => 'Age Bracket',
                                         ];
                                         $targetLabel = $targetLabels[$announcement->target_type] ?? ucwords(str_replace('_', ' ', $announcement->target_type));
+                                        $statusClass = match ($announcement->status) {
+                                            'Published' => 'published',
+                                            'Draft' => 'draft',
+                                            default => 'archived',
+                                        };
                                     @endphp
 
                                     <tr class="clay-table-row border-b border-[#D2E1DA]/60 last:border-b-0">
                                         <td class="break-words px-6 py-4">
-                                            <a href="{{ route('announcements.show', $announcement) }}" class="font-bold text-[#164238] hover:text-[#168B70]">
-                                                {{ $announcement->title }}
-                                            </a>
-                                            <p class="mt-1 line-clamp-2 text-xs leading-5 text-[#6D817A]">
-                                                {{ $announcement->message }}
-                                            </p>
-                                            @if ($announcement->creator)
-                                                <p class="mt-1.5 text-[11px] text-[#9AA9A4]">
-                                                    Created by <span class="font-bold text-[#385C52]">{{ $announcement->creator->name }}</span>
-                                                </p>
-                                            @endif
+                                            <div class="announcement-table-title">
+                                                <div class="announcement-record-icon" aria-hidden="true">
+                                                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 11.5v1a1.5 1.5 0 001.5 1.5H6l3 5v-6.2m0 0L18 17V7l-9 4.8Zm0 0L6 10H4.5A1.5 1.5 0 003 11.5Zm15-1.5 3-2m-3 8 3 2" />
+                                                    </svg>
+                                                </div>
+                                                <div class="min-w-0">
+                                                    <a href="{{ route('announcements.show', $announcement) }}" class="font-bold text-[#164238] hover:text-[#168B70]">
+                                                        {{ $announcement->title }}
+                                                    </a>
+                                                    <div class="announcement-status-line">
+                                                        <span class="announcement-status-badge announcement-status-badge--{{ $statusClass }}">
+                                                            {{ $announcement->status }}
+                                                        </span>
+                                                        @if ($announcement->priority !== 'Normal')
+                                                            <span class="announcement-priority-badge announcement-priority-badge--{{ strtolower($announcement->priority) }}">
+                                                                {{ $announcement->priority }}
+                                                            </span>
+                                                        @endif
+                                                    </div>
+                                                    <p class="mt-1 line-clamp-2 text-xs leading-5 text-[#6D817A]">
+                                                        {{ $announcement->message }}
+                                                    </p>
+                                                    @if ($announcement->creator)
+                                                        <p class="mt-1.5 text-[11px] text-[#9AA9A4]">
+                                                            Created by <span class="font-bold text-[#385C52]">{{ $announcement->creator->name }}</span>
+                                                        </p>
+                                                    @endif
+                                                </div>
+                                            </div>
                                         </td>
 
                                         <td class="px-6 py-4">
@@ -555,7 +798,6 @@
                                                     <form
                                                         method="POST"
                                                         action="{{ route('announcements.destroy', $announcement) }}"
-                                                        onsubmit="return confirm('Delete this announcement and its delivery records?');"
                                                         role="none"
                                                     >
                                                         @csrf
@@ -608,8 +850,8 @@
                 @endif
             </section>
 
-            {{-- MOBILE CARDS --}}
-            <section class="mt-4 space-y-4 lg:hidden">
+            {{-- MOBILE RECENT ANNOUNCEMENTS --}}
+            <section class="announcement-mobile-list space-y-4 lg:hidden">
                 @forelse ($announcements as $announcement)
                     @php
                         $targetLabels = [
@@ -617,19 +859,42 @@
                             'senior' => 'Senior Citizens',
                             'children' => 'Children',
                             'pregnant' => 'Pregnant Residents',
+                            'postnatal' => 'Postnatal Residents',
                             'general' => 'All Active Residents',
                             'age_bracket' => 'Age Bracket',
                         ];
                         $targetLabel = $targetLabels[$announcement->target_type] ?? ucwords(str_replace('_', ' ', $announcement->target_type));
+                        $statusClass = match ($announcement->status) {
+                            'Published' => 'published',
+                            'Draft' => 'draft',
+                            default => 'archived',
+                        };
                     @endphp
 
                     <article class="clay-card rounded-[22px] p-5">
                         <div class="flex items-start justify-between border-b border-white/70 pb-3">
-                            <div class="min-w-0 pr-2">
-                                <a href="{{ route('announcements.show', $announcement) }}" class="text-base font-bold text-[#164238]">
-                                    {{ $announcement->title }}
-                                </a>
-                                <p class="mt-1 line-clamp-2 text-xs text-[#6D817A]">{{ $announcement->message }}</p>
+                            <div class="announcement-table-title min-w-0 pr-2">
+                                <div class="announcement-record-icon" aria-hidden="true">
+                                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 11.5v1a1.5 1.5 0 001.5 1.5H6l3 5v-6.2m0 0L18 17V7l-9 4.8Zm0 0L6 10H4.5A1.5 1.5 0 003 11.5Zm15-1.5 3-2m-3 8 3 2" />
+                                    </svg>
+                                </div>
+                                <div class="min-w-0">
+                                    <a href="{{ route('announcements.show', $announcement) }}" class="text-base font-bold text-[#164238]">
+                                        {{ $announcement->title }}
+                                    </a>
+                                    <div class="announcement-status-line">
+                                        <span class="announcement-status-badge announcement-status-badge--{{ $statusClass }}">
+                                            {{ $announcement->status }}
+                                        </span>
+                                        @if ($announcement->priority !== 'Normal')
+                                            <span class="announcement-priority-badge announcement-priority-badge--{{ strtolower($announcement->priority) }}">
+                                                {{ $announcement->priority }}
+                                            </span>
+                                        @endif
+                                    </div>
+                                    <p class="mt-1 line-clamp-2 text-xs text-[#6D817A]">{{ $announcement->message }}</p>
+                                </div>
                             </div>
                         </div>
 
@@ -658,7 +923,7 @@
                                 </svg>
                                 View
                             </a>
-                            <form method="POST" action="{{ route('announcements.destroy', $announcement) }}" onsubmit="return confirm('Delete this announcement and its delivery records?');">
+                            <form method="POST" action="{{ route('announcements.destroy', $announcement) }}">
                                 @csrf
                                 @method('DELETE')
                                 <button type="submit" class="record-action-danger">
@@ -683,6 +948,91 @@
                     </div>
                 @endif
             </section>
+
+            @php
+                $statusTotal = $publishedCount + $draftCount + $archivedCount;
+                $publishedPercentage = $statusTotal > 0 ? round(($publishedCount / $statusTotal) * 100, 1) : 0;
+                $draftPercentage = $statusTotal > 0 ? round(($draftCount / $statusTotal) * 100, 1) : 0;
+                $archivedPercentage = $statusTotal > 0 ? round(($archivedCount / $statusTotal) * 100, 1) : 0;
+                $publishedStop = $statusTotal > 0 ? number_format(($publishedCount / $statusTotal) * 100, 2, '.', '') : 0;
+                $draftStop = $statusTotal > 0 ? number_format((($publishedCount + $draftCount) / $statusTotal) * 100, 2, '.', '') : 0;
+            @endphp
+
+            <aside class="announcement-overview" aria-label="Announcement overview">
+                <section class="clay-table announcement-overview-card">
+                    <div class="announcement-panel-heading">
+                        <div class="announcement-panel-icon">
+                            <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M4 19V9m5 10V5m5 14v-7m6 7H2" />
+                            </svg>
+                        </div>
+                        <h3 class="text-sm font-bold text-[#164238]">Announcement Overview</h3>
+                    </div>
+
+                    <div class="announcement-overview-content">
+                        <div
+                            class="announcement-donut {{ $statusTotal === 0 ? 'announcement-donut--empty' : '' }}"
+                            style="--published-stop: {{ $publishedStop }}%; --draft-stop: {{ $draftStop }}%;"
+                            role="img"
+                            aria-label="{{ $publishedCount }} published, {{ $draftCount }} draft, {{ $archivedCount }} archived announcements"
+                        >
+                            <div class="announcement-donut-center">
+                                <span class="announcement-donut-total">{{ number_format($statusTotal) }}</span>
+                                <span class="announcement-donut-label">Total</span>
+                            </div>
+                        </div>
+
+                        <div class="announcement-chart-legend">
+                            <div class="announcement-chart-legend-item">
+                                <span class="announcement-chart-dot announcement-chart-dot--published" aria-hidden="true"></span>
+                                <span>
+                                    Published
+                                    <span class="announcement-chart-legend-value">{{ number_format($publishedCount) }} ({{ number_format($publishedPercentage, 1) }}%)</span>
+                                </span>
+                            </div>
+                            <div class="announcement-chart-legend-item">
+                                <span class="announcement-chart-dot announcement-chart-dot--draft" aria-hidden="true"></span>
+                                <span>
+                                    Draft
+                                    <span class="announcement-chart-legend-value">{{ number_format($draftCount) }} ({{ number_format($draftPercentage, 1) }}%)</span>
+                                </span>
+                            </div>
+                            <div class="announcement-chart-legend-item">
+                                <span class="announcement-chart-dot announcement-chart-dot--archived" aria-hidden="true"></span>
+                                <span>
+                                    Archived
+                                    <span class="announcement-chart-legend-value">{{ number_format($archivedCount) }} ({{ number_format($archivedPercentage, 1) }}%)</span>
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="announcement-quick-info">
+                    <div class="announcement-quick-info-icon" aria-hidden="true">
+                        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 11.5v1a1.5 1.5 0 001.5 1.5H6l3 5v-6.2m0 0L18 17V7l-9 4.8Zm0 0L6 10H4.5A1.5 1.5 0 003 11.5Zm15-1.5 3-2m-3 8 3 2" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 class="announcement-quick-info-title">Quick Info</h3>
+                        <p class="announcement-quick-info-copy">Keep the community informed with timely health updates and reminders.</p>
+                        <p class="announcement-quick-info-credit">
+                            SMS Credits:
+                            @if ($smsBalance['available'])
+                                {{ number_format($smsBalance['sms_credits']) }} · {{ $smsBalance['status'] }}
+                            @else
+                                Unavailable
+                            @endif
+                        </p>
+                        @unless ($smsBalance['available'])
+                            <p class="announcement-quick-info-error">{{ $smsBalance['message'] }}</p>
+                        @endunless
+                    </div>
+                </section>
+            </aside>
+
+            </div>
 
         </div>
     </main>

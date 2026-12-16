@@ -354,7 +354,7 @@
 
             {{-- SUCCESS MESSAGE --}}
             @if (session('success'))
-                <div class="clay-card mb-6 rounded-2xl border-l-4 border-l-[#168B70] p-4 text-sm text-[#0F6F5A]">
+                <div data-toast-fallback="success" class="clay-card mb-6 rounded-2xl border-l-4 border-l-[#168B70] p-4 text-sm text-[#0F6F5A]">
                     <div class="flex items-center gap-3">
                         <div class="clay-icon clay-icon-green h-8 w-8 rounded-xl">
                             <svg class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -386,8 +386,9 @@
                             <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35m1.35-5.65a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z" />
                         </svg>
                         <input
-                            type="search"
+                            type="text"
                             name="search"
+                            data-search-autocomplete
                             value="{{ $search }}"
                             placeholder="Search child or status..."
                             class="clay-input w-full py-3 pl-11 pr-4 text-sm outline-none"
@@ -439,7 +440,7 @@
                         </thead>
                         <tbody>
                             @forelse ($childHealths as $childHealth)
-                                <tr class="clay-table-row border-b border-[#D2E1DA]/60 last:border-b-0">
+                                <tr class="clay-table-row border-b border-[#D2E1DA]/60 last:border-b-0" data-autocomplete-name="{{ $childHealth->resident?->full_name ?? '' }}" data-autocomplete-values="{{ json_encode([$childHealth->nutritional_status, $childHealth->breastfeeding_status, $childHealth->deworming_status]) }}">
                                     <td class="px-6 py-4">
                                         <div class="flex items-center gap-3">
                                             <div class="clay-icon clay-icon-green h-10 w-10 rounded-xl text-sm font-bold">

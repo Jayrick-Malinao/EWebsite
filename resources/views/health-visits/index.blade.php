@@ -661,7 +661,7 @@
 
                 {{-- Success Message --}}
                 @if (session('success'))
-                    <div class="clay-success-alert mb-6 flex items-start gap-3 px-4 py-4 text-sm">
+                    <div data-toast-fallback="success" class="clay-success-alert mb-6 flex items-start gap-3 px-4 py-4 text-sm">
 
                         <svg
                             class="mt-0.5 h-5 w-5 shrink-0"
@@ -748,8 +748,9 @@
                             </svg>
 
                             <input
-                                type="search"
+                                type="text"
                                 name="search"
+                                data-search-autocomplete
                                 value="{{ $search }}"
                                 placeholder="Search by resident name..."
                                 class="clay-search-input w-full py-3 pl-10 pr-4 text-sm outline-none transition"
@@ -814,7 +815,7 @@
 
                                 @forelse ($healthVisits as $healthVisit)
 
-                                    <tr>
+                                    <tr data-autocomplete-name="{{ $healthVisit->resident->full_name }}">
 
                                         {{-- Resident --}}
                                         <td class="px-6 py-5">

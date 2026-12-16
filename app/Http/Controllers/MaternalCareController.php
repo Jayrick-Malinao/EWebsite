@@ -31,10 +31,7 @@ class MaternalCareController extends Controller
                         ->orWhere('delivery_type', 'like', "%{$search}%")
                         ->orWhere('place_of_delivery', 'like', "%{$search}%")
                         ->orWhereHas('resident', function ($residentQuery) use ($search) {
-                            $residentQuery
-                                ->where('first_name', 'like', "%{$search}%")
-                                ->orWhere('middle_name', 'like', "%{$search}%")
-                                ->orWhere('last_name', 'like', "%{$search}%");
+                            $residentQuery->whereNameMatches($search);
                         });
                 });
             })

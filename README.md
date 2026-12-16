@@ -4,7 +4,7 @@ Barangay Esperanza Health Center Records Management System is a Laravel-based we
 
 ## Project Status
 
-- **Implemented:** a public welcome page with database-backed aggregate charts; role-based authentication and authorization; System Administrator, Official, and Health Worker dashboards; user management; residents and households; health records and visits; health programs; medical inventory, stock releases, and alerts; schedules and event reminders; announcements and recipient targeting; SMS preparation and manual sending; in-app notifications; reports; analytics; audit logs; MySQL backups; system settings; account management; and a read-only database assistant endpoint.
+- **Implemented:** a public welcome page with database-backed aggregate charts; role-based authentication and authorization; System Administrator, Official, and Health Worker dashboards; user management; residents and households; health records and visits; health programs; medical inventory, stock releases, and alerts; schedules and event reminders; announcements and recipient targeting; queued SMS sending; in-app notifications; reports; analytics; audit logs; MySQL backups; system settings; account management; and a read-only database assistant endpoint.
 - **Partially implemented:** UniSMS delivery tracking. The provider reports sending status, but its documented API does not explicitly confirm handset delivery.
 - **Not implemented or not verified:** Barangay Map; backup restore; PDF/Excel export; automated report generation beyond the reports dashboard; and any feature not present in the inspected routes, controllers, models, migrations, views, services, or tests.
 
@@ -279,32 +279,31 @@ sequenceDiagram
     participant SMS as UniSmsService
     participant Scheduler as Scheduled Status Sync
 
-    User->>Controller: Publish announcement
+    User->>Controller: Send announcement
     Controller->>DB: Create announcement
     Controller->>DB: Create recipients
     Controller->>DB: Create prepared SMS deliveries
-    Controller->>DB: Notify system users
+    Controller->>DB: Notify system users and queue eligible SMS
     Controller-->>User: Announcement published
-    User->>Controller: Review announcement and recipients
-    alt Cancel before SMS processing
-        User->>Controller: Cancel announcement
-        Controller->>DB: Remove announcement and associated records
-    else Send prepared messages
-        User->>Controller: Confirm Send
-        Controller->>DB: Claim prepared deliveries
-        Controller->>SMS: Send one message per delivery
-        SMS-->>Controller: Queued, rejected, or unknown
-        Controller->>DB: Save status and provider reference
-        Controller-->>User: Processing summary
-        Scheduler->>SMS: Look up eligible messages by reference
-        SMS-->>Scheduler: pending, retrying, sent, or failed
-        Scheduler->>DB: Update delivery status
-    end
+    DB->>SMS: Queue worker claims and submits each SMS
+    SMS-->>DB: Accepted, rejected, or unknown
+    Scheduler->>SMS: Look up eligible messages by reference
+    SMS-->>Scheduler: pending, retrying, sent, or failed
+    Scheduler->>DB: Update delivery status
 ```
 
-The Published Announcements list displays three records per page. Publishing creates the announcement, recipient records, prepared SMS deliveries, and in-app notifications for system users; it does not send SMS. The details page shows the announcement, audience, recipient counts, delivery summary, and a separate send confirmation. Cancel removes the announcement, prepared deliveries, and associated in-app notifications only if SMS processing has not started; users may already have seen the notification.
+The Published Announcements list displays three records per page. **Send Announcement** publishes the announcement, creates recipient records and in-app notifications for system users, and queues eligible SMS messages. The details page shows a simplified SMS status. If SMS is disabled, unconfigured, or has no eligible recipients, publication still succeeds and the notification explains why no SMS was queued. The existing authenticated SMS and cancellation endpoints remain available.
 
-SMS sending requires `UNISMS_SMS_ENABLED=true`, `UNISMS_SECRET_KEY`, and `UNISMS_SENDER_ID`. A queued response remains Pending; an ambiguous submission is Unknown and is not automatically resent. Provider `sent` is displayed separately and does not confirm handset delivery. The disabled **Sent** button indicates that all prepared deliveries were submitted, not that every handset received a message. The details page no longer exposes manual status-check or retry controls, although the authenticated backend routes remain.
+SMS sending requires `UNISMS_SMS_ENABLED=true`, `UNISMS_SECRET_KEY`, and `UNISMS_SENDER_ID`. A queued response remains Pending; an ambiguous submission is Unknown and is not automatically resent. UniSMS's documented `sent` status does not establish handset delivery, so it remains unconfirmed and is not shown as **Sent**. Only records independently confirmed as Delivered count toward the **Sent** or **Partially Sent** summaries. The current UniSMS integration does not provide a verified handset-delivery confirmation.
+
+Run the new migration before using the workflow. SMS jobs use the existing database queue on the same database connection as announcements, regardless of the default queue driver; an active database queue worker is required. Start one only after checking for an existing worker, because it processes real queued messages:
+
+```powershell
+php artisan migrate --no-interaction
+php artisan queue:work database --no-interaction
+```
+
+Configure a persistent worker in deployment. If queue insertion fails, publication and in-app notifications remain saved and a warning is shown; the messages are not submitted. Jobs check the SMS configuration again before sending. A crash or uncertain provider outcome is never automatically resent.
 
 To receive provider updates, set `UNISMS_WEBHOOK_SECRET` to the webhook secret configured in UniSMS and configure the provider's HTTPS webhook URL to the application's `/webhooks/unisms` path. The scheduled status sync can also check eligible messages with provider references. A webhook that arrives before its reference is saved may need a later status check. Verify any unknown outcome with UniSMS before sending another message.
 
@@ -451,8 +450,8 @@ Additional relationships for medical inventory, events, notifications, and setti
 | Medical Inventory Alerts | Expiry and low-stock notifications | `medical-inventory:check-expiry`, `medical-inventory:check-low-stock` | Console commands and services | `MedicalInventoryExpiryService`, `MedicalInventoryLowStockService` | Implemented |
 | Schedule | CRUD | `schedule.*` | `EventController` | `events` table | Implemented |
 | Event Reminders | Scheduled event notifications | `schedule:check-reminders` | Console command and service | `EventReminderService` | Implemented |
-| Announcements | Create, preview, publish, view, cancel before SMS processing, and delete | `announcements.*` | `AnnouncementController` | `announcements`, `announcement_recipients` tables | Implemented |
-| Announcement SMS | Prepare, confirm sending, and synchronize provider status | `announcements.sms.send`, `announcements:sync-sms-status` | `AnnouncementController`, `UniSmsService` | `announcement_sms_deliveries` table | Partially Implemented |
+| Announcements | Create, preview, send, view, and delete | `announcements.*` | `AnnouncementController` | `announcements`, `announcement_recipients` tables | Implemented |
+| Announcement SMS | Queue eligible messages and synchronize provider status | Database queue, `announcements:sync-sms-status` | `AnnouncementSmsSender`, `UniSmsService` | `announcement_sms_deliveries` table | Partially Implemented |
 | Notifications | View, mark read, mark all read | `notifications.*` | `NotificationController` | `notifications` table | Implemented |
 | Reports | Reports dashboard | `reports.index` | `ReportController` | Multiple models | Implemented |
 | Analytics | Analytics dashboard | `analytics.index` | `AnalyticsController` | Multiple models | Implemented |

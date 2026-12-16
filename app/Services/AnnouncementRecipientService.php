@@ -12,7 +12,7 @@ class AnnouncementRecipientService
 {
     /**
      * @param  array<string, mixed>  $validated
-     * @return array{qualifying_residents: Collection, sms_recipients: Collection}
+     * @return array{qualifying_residents: Collection, sms_recipients: Collection, invalid_sms_recipients: Collection}
      */
     public function resolve(array $validated): array
     {
@@ -32,14 +32,16 @@ class AnnouncementRecipientService
         };
         $qualifyingResidents = $qualifyingResidents->unique('id')->values();
 
+        $invalidRecipients = collect();
         $smsRecipients = match ($targetType) {
-            'specific', 'pregnant', 'postnatal' => $this->resolveDirectResidents($qualifyingResidents),
-            default => $this->resolveHouseholdHeads($qualifyingResidents),
+            'specific', 'pregnant', 'postnatal' => $this->resolveDirectResidents($qualifyingResidents, $invalidRecipients),
+            default => $this->resolveHouseholdHeads($qualifyingResidents, $invalidRecipients),
         };
 
         return [
             'qualifying_residents' => $qualifyingResidents,
             'sms_recipients' => $smsRecipients,
+            'invalid_sms_recipients' => $invalidRecipients,
         ];
     }
 
@@ -52,7 +54,7 @@ class AnnouncementRecipientService
         $residents = $resolved['qualifying_residents'];
         /** @var Collection<int, array<string, mixed>> $smsRecipients */
         $smsRecipients = $resolved['sms_recipients'];
-        $message = 'SMS messages are prepared when the announcement is published and sent only after confirmation.';
+        $message = 'Eligible SMS recipients will be notified after the announcement is published.';
 
         if ($smsRecipients->isEmpty()) {
             $message = 'No eligible recipients with valid Philippine mobile numbers were found.';
@@ -111,7 +113,14 @@ class AnnouncementRecipientService
             $recipient['contact_number'],
         ])->sort()->values()->all();
 
-        return hash('sha256', json_encode([$residentIds, $recipients], JSON_THROW_ON_ERROR));
+        $invalidRecipients = $resolved['invalid_sms_recipients']->map(fn (array $recipient): array => [
+            $recipient['resident_id'],
+            $recipient['household_id'],
+            $recipient['household_head_resident_id'],
+            $recipient['contact_number'],
+        ])->sort()->values()->all();
+
+        return hash('sha256', json_encode([$residentIds, $recipients, $invalidRecipients], JSON_THROW_ON_ERROR));
     }
 
     private function resolveSpecific(array $validated): Collection
@@ -216,18 +225,29 @@ class AnnouncementRecipientService
      * @param  Collection<int, Resident>  $residents
      * @return Collection<int, array<string, mixed>>
      */
-    private function resolveDirectResidents(Collection $residents): Collection
+    private function resolveDirectResidents(Collection $residents, Collection $invalidRecipients): Collection
     {
         $seenPhones = [];
 
         return $residents
-            ->map(function (Resident $resident) use (&$seenPhones): ?array {
+            ->map(function (Resident $resident) use (&$seenPhones, $invalidRecipients): ?array {
                 $contact = $resident->household_id
                     ? $resident->household?->residents->first(fn (Resident $member): bool => $member->is_household_head && $member->status === 'Active')?->contact_number
                     : $resident->contact_number;
                 $normalized = PhilippineMobileNumberFormatter::normalize(trim((string) $contact));
 
                 if (! PhilippineMobileNumberFormatter::isValid($normalized)) {
+                    if ($contact !== null) {
+                        $invalidRecipients->push([
+                            'resident_id' => $resident->id,
+                            'household_id' => null,
+                            'household_head_resident_id' => null,
+                            'name' => $resident->full_name,
+                            'contact_number' => mb_substr(trim((string) $contact), 0, 30),
+                            'recipient_type' => 'resident',
+                        ]);
+                    }
+
                     return null;
                 }
 
@@ -254,14 +274,14 @@ class AnnouncementRecipientService
      * @param  Collection<int, Resident>  $residents
      * @return Collection<int, array<string, mixed>>
      */
-    private function resolveHouseholdHeads(Collection $residents): Collection
+    private function resolveHouseholdHeads(Collection $residents, Collection $invalidRecipients): Collection
     {
         $seenPhones = [];
 
         $householdRecipients = $residents
             ->filter(fn (Resident $resident): bool => (bool) $resident->household)
             ->groupBy('household_id')
-            ->map(function (Collection $members) use (&$seenPhones): ?array {
+            ->map(function (Collection $members) use (&$seenPhones, $invalidRecipients): ?array {
                 $household = $members->first()->household;
 
                 $householdHead = $household->residents
@@ -279,6 +299,17 @@ class AnnouncementRecipientService
                 );
 
                 if (! PhilippineMobileNumberFormatter::isValid($normalized)) {
+                    if ($householdHead->contact_number !== null) {
+                        $invalidRecipients->push([
+                            'resident_id' => null,
+                            'household_id' => $household->id,
+                            'household_head_resident_id' => $householdHead->id,
+                            'name' => $householdHead->full_name,
+                            'contact_number' => mb_substr(trim((string) $householdHead->contact_number), 0, 30),
+                            'recipient_type' => 'household_head',
+                        ]);
+                    }
+
                     return null;
                 }
 
@@ -300,7 +331,7 @@ class AnnouncementRecipientService
             ->filter()
             ->values();
 
-        $independentRecipients = $this->resolveDirectResidents($residents->whereNull('household_id'))
+        $independentRecipients = $this->resolveDirectResidents($residents->whereNull('household_id'), $invalidRecipients)
             ->filter(function (array $recipient) use (&$seenPhones): bool {
                 if (isset($seenPhones[$recipient['contact_number']])) {
                     return false;

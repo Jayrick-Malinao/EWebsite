@@ -33,10 +33,7 @@ class SeniorCitizenController extends Controller
                         ->orWhere('classification', 'like', "%{$search}%")
                         ->orWhere('senior_status', 'like', "%{$search}%")
                         ->orWhereHas('resident', function ($residentQuery) use ($search) {
-                            $residentQuery
-                                ->where('first_name', 'like', "%{$search}%")
-                                ->orWhere('middle_name', 'like', "%{$search}%")
-                                ->orWhere('last_name', 'like', "%{$search}%")
+                            $residentQuery->whereNameMatches($search)
                                 ->orWhere('contact_number', 'like', "%{$search}%");
                         });
                 });

@@ -58,4 +58,17 @@ class PhilippineMobileNumberFormatter
             .' '.substr($normalizedNumber, 4, 4)
             .' '.substr($normalizedNumber, 8, 4);
     }
+
+    public static function formatForLocalInput(?string $number): ?string
+    {
+        if ($number === null) {
+            return null;
+        }
+
+        $normalizedNumber = self::normalize($number);
+
+        return self::isValid($normalizedNumber)
+            ? '0'.substr($normalizedNumber, 2)
+            : $number;
+    }
 }

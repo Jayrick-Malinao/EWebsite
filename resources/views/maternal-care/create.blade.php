@@ -464,7 +464,7 @@
                                 value="{{ old('expected_delivery_date') }}"
                                 class="clay-input"
                             >
-                            <p class="mt-2 text-xs text-[#6D817A]">Enter the estimated date of delivery, if available.</p>
+                            <p class="mt-2 text-xs text-[#6D817A]">Calculated as 40 weeks after the last menstrual period.</p>
                         </div>
                     </div>
                 </section>
@@ -564,7 +564,7 @@
                                 id="place_of_delivery"
                                 name="place_of_delivery"
                                 value="{{ old('place_of_delivery') }}"
-                                placeholder="e.g. Hospital, Birthing Center"
+                                placeholder="E.g. Hospital, Birthing Center"
                                 class="clay-input"
                             >
                         </div>
@@ -694,6 +694,27 @@
     {{-- MOBILE SIDEBAR SCRIPT --}}
     <script>
         document.addEventListener('DOMContentLoaded', () => {
+            const lastMenstrualPeriod = document.getElementById('last_menstrual_period');
+            const expectedDeliveryDate = document.getElementById('expected_delivery_date');
+
+            const calculateExpectedDeliveryDate = () => {
+                const date = lastMenstrualPeriod.valueAsDate;
+
+                if (!date || !lastMenstrualPeriod.validity.valid) {
+                    expectedDeliveryDate.value = '';
+                    return;
+                }
+
+                date.setUTCDate(date.getUTCDate() + 280);
+                expectedDeliveryDate.value = date.toISOString().slice(0, 10);
+            };
+
+            lastMenstrualPeriod.addEventListener('input', calculateExpectedDeliveryDate);
+            lastMenstrualPeriod.addEventListener('change', calculateExpectedDeliveryDate);
+            if (lastMenstrualPeriod.value && !expectedDeliveryDate.value) {
+                calculateExpectedDeliveryDate();
+            }
+
             const residentSearch = document.querySelector('[data-resident-search]');
             const residentId = document.getElementById('resident_id');
             const residentOptions = document.getElementById('resident_options');

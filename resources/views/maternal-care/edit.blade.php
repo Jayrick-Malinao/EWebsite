@@ -527,7 +527,7 @@
                                 name="prenatal_visit_count"
                                 min="0"
                                 value="{{ old('prenatal_visit_count', $maternalCare->prenatal_visit_count) }}"
-                                placeholder="e.g. 4"
+                                placeholder="E.g. 4"
                                 class="clay-input"
                             >
 
@@ -602,7 +602,7 @@
                                 id="place_of_delivery"
                                 name="place_of_delivery"
                                 value="{{ old('place_of_delivery', $maternalCare->place_of_delivery) }}"
-                                placeholder="e.g. Hospital, Health Center, Home"
+                                placeholder="E.g. Hospital, Health Center, Home"
                                 class="clay-input"
                             >
 

@@ -1102,12 +1102,12 @@
                                     id="contact_number"
                                     type="tel"
                                     name="contact_number"
-                                    value="{{ \App\Support\PhilippineMobileNumberFormatter::formatForDisplay(old('contact_number')) }}"
+                                    value="{{ \App\Support\PhilippineMobileNumberFormatter::formatForLocalInput(old('contact_number')) }}"
                                     data-local-mobile
                                     inputmode="numeric"
-                                    maxlength="13"
+                                    maxlength="11"
                                     autocomplete="tel"
-                                    placeholder="09XX-XXXX-XXX"
+                                    placeholder="09171234567"
                                     title="Enter an 11-digit mobile number starting with 09."
                                     class="clay-input px-4 py-3 text-sm outline-none"
                                 >

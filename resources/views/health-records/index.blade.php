@@ -862,7 +862,7 @@
                 ================================================== --}}
                 @if (session('success'))
 
-                    <div class="clay-success-alert mb-6 flex items-start gap-3 px-4 py-4 text-sm">
+                    <div data-toast-fallback="success" class="clay-success-alert mb-6 flex items-start gap-3 px-4 py-4 text-sm">
 
                         <svg
                             class="mt-0.5 h-5 w-5 shrink-0"
@@ -921,10 +921,11 @@
                                 </div>
 
                                 <input
-                                    type="search"
+                                    type="text"
                                     name="search"
+                                    data-search-autocomplete
                                     value="{{ $search }}"
-                                    placeholder="Search by resident name or PhilHealth number..."
+                                    placeholder="Search by resident name..."
                                     class="clay-search-input w-full py-2.5 pl-10 pr-4 text-sm"
                                 >
 
@@ -1040,7 +1041,7 @@
 
                                     @foreach ($healthRecords as $healthRecord)
 
-                                        <tr>
+                                        <tr data-autocomplete-name="{{ $healthRecord->resident->full_name }}">
 
                                             {{-- Resident --}}
                                             <td class="whitespace-nowrap px-5 py-4">
@@ -1072,7 +1073,7 @@
                                             {{-- Purok --}}
                                             <td class="whitespace-nowrap px-5 py-4">
                                                 <span class="clay-table-text text-sm">
-                                                    {{ $healthRecord->resident?->purok ?: '—' }}
+                                                    {{ \App\Support\BarangayAddress::split($healthRecord->resident->household_address)['purok'] ?? '—' }}
                                                 </span>
                                             </td>
 
@@ -1184,6 +1185,14 @@
                                     </div>
 
                                     <div class="mt-4 grid grid-cols-1 gap-2 text-xs">
+
+                                        <div class="clay-mobile-detail">
+                                            <span class="font-semibold">
+                                                Purok:
+                                            </span>
+
+                                            {{ \App\Support\BarangayAddress::split($healthRecord->resident->household_address)['purok'] ?? '—' }}
+                                        </div>
 
                                         <div class="clay-mobile-detail">
                                             <span class="font-semibold">

@@ -803,12 +803,13 @@
                                 @disabled(! $resident->is_household_head)
                                 @required($resident->is_household_head)
                                 type="tel"
-                                value="{{ \App\Support\PhilippineMobileNumberFormatter::formatForDisplay(old('contact_number', $resident->contact_number)) ?: '+63' }}"
+                                value="{{ \App\Support\PhilippineMobileNumberFormatter::formatForLocalInput(old('contact_number', $resident->contact_number)) }}"
+                                data-local-mobile
                                 inputmode="numeric"
-                                maxlength="24"
+                                maxlength="11"
                                 autocomplete="tel"
-                                placeholder="+6391 7123 4567"
-                                title="Only Globe and DITO SIM numbers are supported."
+                                placeholder="09171234567"
+                                title="Enter an 11-digit mobile number starting with 09."
                                 class="clay-input px-4 py-3 text-sm outline-none"
                             >
                             @unless ($resident->is_household_head)

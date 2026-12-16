@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\MarkDeletionToast;
 use App\Http\Middleware\NormalizePersonNames;
 use App\Http\Middleware\NormalizePhilippineMobileNumbers;
 use App\Http\Middleware\RoleMiddleware;
@@ -28,6 +29,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Existing custom middleware
         $middleware->append(NormalizePersonNames::class);
         $middleware->append(NormalizePhilippineMobileNumbers::class);
+        $middleware->web(append: [MarkDeletionToast::class]);
 
         // Middleware aliases
         $middleware->alias([

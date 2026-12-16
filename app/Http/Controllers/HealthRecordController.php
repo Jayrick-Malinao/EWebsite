@@ -28,9 +28,7 @@ class HealthRecordController extends Controller
             ->with('resident')
             ->when($search !== '', function ($query) use ($search) {
                 $query->whereHas('resident', function ($query) use ($search) {
-                    $query->where('first_name', 'like', "%{$search}%")
-                        ->orWhere('middle_name', 'like', "%{$search}%")
-                        ->orWhere('last_name', 'like', "%{$search}%")
+                    $query->whereNameMatches($search)
                         ->orWhere('philhealth_number', 'like', "%{$search}%");
                 });
             })
@@ -175,6 +173,27 @@ class HealthRecordController extends Controller
         Request $request,
         ?HealthRecord $healthRecord = null
     ): array {
+        foreach ([
+            'allergies',
+            'chronic_conditions',
+            'medical_history',
+            'current_medications',
+            'disabilities',
+            'family_medical_history',
+            'emergency_contact_first_name',
+            'emergency_contact_middle_name',
+            'emergency_contact_last_name',
+            'notes',
+        ] as $field) {
+            $value = $request->input($field);
+            if (is_string($value) && $value !== '') {
+                $request->merge([
+                    $field => mb_strtoupper(mb_substr($value, 0, 1, 'UTF-8'), 'UTF-8')
+                        .mb_substr($value, 1, null, 'UTF-8'),
+                ]);
+            }
+        }
+
         return $request->validate([
             'resident_id' => [
                 'required',
