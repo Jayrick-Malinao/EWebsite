@@ -223,8 +223,9 @@ class AnnouncementController extends Controller
                             foreach ($announcement->smsDeliveries()->where('status', 'Prepared')->get() as $delivery) {
                                 $token = (string) Str::uuid();
                                 $delivery->update(['queue_token' => $token]);
+                                // Uses the default queue connection (QUEUE_CONNECTION):
+                                // "sync" sends immediately, "database" needs a running worker.
                                 Bus::dispatch((new SendAnnouncementSms($delivery->id, $token))
-                                    ->onConnection('database')
                                     ->beforeCommit());
                             }
                         });
