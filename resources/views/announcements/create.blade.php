@@ -414,8 +414,8 @@
                                         <option value="specific" {{ old('target_type') === 'specific' ? 'selected' : '' }}>Specific Residents</option>
                                         <option value="senior" {{ old('target_type') === 'senior' ? 'selected' : '' }}>Senior Citizens</option>
                                         <option value="children" {{ old('target_type') === 'children' ? 'selected' : '' }}>Children</option>
-                                        <option value="pregnant" {{ old('target_type') === 'pregnant' ? 'selected' : '' }}>Pregnant Residents</option>
-                                        <option value="postnatal" {{ old('target_type') === 'postnatal' ? 'selected' : '' }}>Postnatal Residents</option>
+                                        <option value="maternal_care" {{ old('target_type') === 'maternal_care' ? 'selected' : '' }}>Maternal Care</option>
+                                        <option value="immunization" {{ old('target_type') === 'immunization' ? 'selected' : '' }}>Immunization</option>
                                         <option value="general" {{ old('target_type') === 'general' ? 'selected' : '' }}>General / All Active Residents</option>
                                         <option value="age_bracket" {{ old('target_type') === 'age_bracket' ? 'selected' : '' }}>Custom Age Bracket</option>
                                     </select>
@@ -725,8 +725,12 @@
                 if (value === 'specific') specificSection?.classList.remove('hidden');
                 if (value === 'age_bracket') ageBracketSection?.classList.remove('hidden');
                 if (value === 'children') childrenAgeSection?.classList.remove('hidden');
-                document.getElementById('min_age').required = value === 'age_bracket';
-                document.getElementById('max_age').required = value === 'age_bracket';
+                ['min_age', 'max_age'].forEach((id) => {
+                    const input = document.getElementById(id);
+                    input.required = value === 'age_bracket';
+                    // Disabled inputs are not submitted, so stale ages cannot fail validation for other targets.
+                    input.disabled = value !== 'age_bracket';
+                });
 
                 updateRecipientPreview();
             }
@@ -838,8 +842,8 @@
                         target_type: targetType.value,
                         priority: document.getElementById('priority')?.value || 'Normal',
                         resident_ids: Array.from(selectedResidents.keys()),
-                        min_age: document.getElementById('min_age')?.value || null,
-                        max_age: document.getElementById('max_age')?.value || null,
+                        min_age: targetType.value === 'age_bracket' ? (document.getElementById('min_age')?.value || null) : null,
+                        max_age: targetType.value === 'age_bracket' ? (document.getElementById('max_age')?.value || null) : null,
                     };
 
                     recipientPreview.textContent = 'Calculating recipients...';

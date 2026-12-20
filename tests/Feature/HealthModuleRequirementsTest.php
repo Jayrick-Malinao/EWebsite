@@ -223,7 +223,7 @@ class HealthModuleRequirementsTest extends TestCase
     {
         $this->actingAsHealthWorker();
         $this->travelTo(new \DateTimeImmutable('2026-03-10 09:00:00', new \DateTimeZone(config('app.timezone'))));
-        $resident = $this->createResident('Immunized', '1990-01-01');
+        $resident = $this->createResident('Immunized', today()->subMonths(6)->toDateString());
         $otherResident = $this->createResident('Alternate', '1992-01-01');
 
         $this->post(route('immunizations.store'), [
@@ -246,6 +246,41 @@ class HealthModuleRequirementsTest extends TestCase
             'resident_id' => $resident->id,
         ]);
         $this->assertSame('2026-03-10', $immunization->fresh()->date_administered->toDateString());
+    }
+
+    public function test_immunization_create_lists_and_accepts_only_residents_between_six_weeks_and_one_year(): void
+    {
+        $this->actingAsHealthWorker();
+        $this->travelTo(new \DateTimeImmutable('2026-03-10 09:00:00', new \DateTimeZone(config('app.timezone'))));
+
+        $minimumAgeResident = $this->createResident('MinimumAge', today()->subWeeks(6)->toDateString());
+        $maximumAgeResident = $this->createResident('MaximumAge', today()->subYear()->toDateString());
+        $tooYoungResident = $this->createResident('TooYoung', today()->subWeeks(6)->addDay()->toDateString());
+        $tooOldResident = $this->createResident('TooOld', today()->subYear()->subDay()->toDateString());
+
+        $this->withoutVite()
+            ->get(route('immunizations.create'))
+            ->assertOk()
+            ->assertSee($minimumAgeResident->full_name)
+            ->assertSee($maximumAgeResident->full_name)
+            ->assertDontSee($tooYoungResident->full_name)
+            ->assertDontSee($tooOldResident->full_name);
+
+        foreach ([$minimumAgeResident, $maximumAgeResident] as $resident) {
+            $this->post(route('immunizations.store'), [
+                'resident_id' => $resident->id,
+                'vaccine_name' => 'BCG',
+            ])->assertSessionHasNoErrors();
+        }
+
+        foreach ([$tooYoungResident, $tooOldResident] as $resident) {
+            $this->post(route('immunizations.store'), [
+                'resident_id' => $resident->id,
+                'vaccine_name' => 'BCG',
+            ])->assertSessionHasErrors('resident_id');
+        }
+
+        $this->assertDatabaseCount('immunizations', 2);
     }
 
     public function test_maternal_care_update_cannot_change_its_resident(): void

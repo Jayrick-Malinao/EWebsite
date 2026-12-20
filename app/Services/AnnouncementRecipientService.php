@@ -22,8 +22,8 @@ class AnnouncementRecipientService
             'specific' => $this->resolveSpecific($validated),
             'senior' => $this->resolveSenior(),
             'children' => $this->resolveChildren(),
-            'pregnant' => $this->resolvePregnant(),
-            'postnatal' => $this->resolvePostnatal(),
+            'maternal_care' => $this->resolveMaternalCare(),
+            'immunization' => $this->resolveImmunized(),
             'general' => $this->resolveGeneral(),
             'age_bracket' => $this->resolveAgeBracket(
                 (int) $validated['min_age'],
@@ -34,7 +34,7 @@ class AnnouncementRecipientService
 
         $invalidRecipients = collect();
         $smsRecipients = match ($targetType) {
-            'specific', 'pregnant', 'postnatal' => $this->resolveDirectResidents($qualifyingResidents, $invalidRecipients),
+            'specific', 'maternal_care', 'immunization' => $this->resolveDirectResidents($qualifyingResidents, $invalidRecipients),
             default => $this->resolveHouseholdHeads($qualifyingResidents, $invalidRecipients),
         };
 
@@ -158,17 +158,17 @@ class AnnouncementRecipientService
             ->values();
     }
 
-    private function resolvePregnant(): Collection
+    private function resolveMaternalCare(): Collection
     {
         return $this->activeResidentQuery()
-            ->whereHas('healthVisits', fn (Builder $query) => $query->where('visit_type', 'Prenatal'))
+            ->whereHas('maternalCares')
             ->get();
     }
 
-    private function resolvePostnatal(): Collection
+    private function resolveImmunized(): Collection
     {
         return $this->activeResidentQuery()
-            ->whereHas('healthVisits', fn (Builder $query) => $query->where('visit_type', 'Postnatal'))
+            ->whereHas('immunizations')
             ->get();
     }
 

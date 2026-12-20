@@ -71,7 +71,7 @@ class ChildHealthController extends Controller
                 Rule::exists('residents', 'id')
                     ->where(function ($query) {
                         $query
-                            ->whereDate('birth_date', '>=', today()->subYears(5)->toDateString())
+                            ->whereDate('birth_date', '>=', today()->subYears(6)->toDateString())
                             ->whereDate('birth_date', '<=', today()->toDateString());
                     }),
             ],
@@ -281,7 +281,7 @@ class ChildHealthController extends Controller
     private function eligibleResidents(): Builder
     {
         return Resident::query()
-            ->whereDate('birth_date', '>=', today()->subYears(5)->toDateString())
+            ->whereDate('birth_date', '>=', today()->subYears(6)->toDateString())
             ->whereDate('birth_date', '<=', today()->toDateString());
     }
 }

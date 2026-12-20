@@ -142,6 +142,51 @@
                 </div>
             </div>
 
+            {{-- Quick Actions --}}
+            <section class="mt-6 rounded-2xl border border-slate-200 bg-white shadow-sm">
+
+                <div class="border-b border-slate-100 px-5 py-4">
+                    <h2 class="font-semibold text-slate-900">
+                        Quick Actions
+                    </h2>
+
+                    <p class="mt-1 text-xs text-slate-500">
+                        Access health center services.
+                    </p>
+                </div>
+
+                <div class="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
+                    <a
+                        href="{{ route('maternal-care.index') }}"
+                        class="group rounded-xl border border-slate-200 p-4 transition hover:border-emerald-200 hover:bg-emerald-50"
+                    >
+                        <div class="flex h-10 w-10 items-center justify-center rounded-lg bg-pink-100 text-pink-600">
+                            <svg
+                                class="h-5 w-5"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.8"
+                                aria-hidden="true"
+                            >
+                                <circle cx="12" cy="8" r="3" />
+
+                                <path
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    d="M5 21c1-4.3 3.3-6.5 7-6.5s6 2.2 7 6.5"
+                                />
+                            </svg>
+                        </div>
+
+                        <p class="mt-3 text-xs font-bold text-slate-700 group-hover:text-emerald-700">
+                            Maternal Care
+                        </p>
+                    </a>
+                </div>
+
+            </section>
+
             {{-- Main Dashboard Grid --}}
             <div class="mt-6 grid gap-6 xl:grid-cols-3">
 

@@ -81,6 +81,8 @@
                 'children' => 'Children',
                 'pregnant' => 'Pregnant residents',
                 'postnatal' => 'Postnatal residents',
+                'maternal_care' => 'Maternal Care',
+                'immunization' => 'Immunization',
                 'general' => 'All active residents',
                 'age_bracket' => 'Age bracket',
             ];

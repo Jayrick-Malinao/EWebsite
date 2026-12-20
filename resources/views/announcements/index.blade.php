@@ -689,6 +689,8 @@
                                             'children' => 'Children',
                                             'pregnant' => 'Pregnant Residents',
                                             'postnatal' => 'Postnatal Residents',
+                                            'maternal_care' => 'Maternal Care',
+                                            'immunization' => 'Immunization',
                                             'general' => 'All Active Residents',
                                             'age_bracket' => 'Age Bracket',
                                         ];
@@ -860,6 +862,8 @@
                             'children' => 'Children',
                             'pregnant' => 'Pregnant Residents',
                             'postnatal' => 'Postnatal Residents',
+                            'maternal_care' => 'Maternal Care',
+                            'immunization' => 'Immunization',
                             'general' => 'All Active Residents',
                             'age_bracket' => 'Age Bracket',
                         ];

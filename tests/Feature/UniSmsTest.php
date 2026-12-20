@@ -4,8 +4,9 @@ namespace Tests\Feature;
 
 use App\Jobs\SendAnnouncementSms;
 use App\Models\Announcement;
-use App\Models\HealthVisit;
 use App\Models\Household;
+use App\Models\Immunization;
+use App\Models\MaternalCare;
 use App\Models\Resident;
 use App\Models\SeniorCitizen;
 use App\Models\User;
@@ -24,8 +25,8 @@ class UniSmsTest extends TestCase
     #[TestWith(['specific', '09171234567'])]
     #[TestWith(['senior', '9171234567'])]
     #[TestWith(['children', '639171234567'])]
-    #[TestWith(['pregnant', '+639171234567'])]
-    #[TestWith(['postnatal', '0917 123 4567'])]
+    #[TestWith(['maternal_care', '+639171234567'])]
+    #[TestWith(['immunization', '0917 123 4567'])]
     #[TestWith(['general', '0917-123-4567'])]
     #[TestWith(['age_bracket', '+63 917-123-4567'])]
     public function test_announcement_audiences_normalize_numbers_before_sending(string $audience, string $number): void
@@ -39,6 +40,7 @@ class UniSmsTest extends TestCase
             'services.unisms.enabled' => true,
             'services.unisms.secret_key' => 'test-secret',
             'services.unisms.sender_id' => 'TEST',
+            'queue.default' => 'database',
         ]);
 
         $admin = User::factory()->create(['role' => 'System Administrator', 'status' => 'active']);
@@ -60,8 +62,19 @@ class UniSmsTest extends TestCase
             'contact_number' => $number,
         ]);
         SeniorCitizen::create(['resident_id' => $resident->id, 'senior_status' => 'Active']);
-        HealthVisit::create(['resident_id' => $resident->id, 'visit_type' => 'Prenatal', 'visit_date' => now()]);
-        HealthVisit::create(['resident_id' => $resident->id, 'visit_type' => 'Postnatal', 'visit_date' => now()]);
+        if ($audience === 'maternal_care') {
+            MaternalCare::create([
+                'resident_id' => $resident->id,
+                'pregnancy_status' => 'Pregnant',
+            ]);
+        }
+        if ($audience === 'immunization') {
+            Immunization::create([
+                'resident_id' => $resident->id,
+                'vaccine_name' => 'BCG',
+                'date_administered' => today()->toDateString(),
+            ]);
+        }
 
         $this->actingAs($admin)->post(route('announcements.store'), [
             'title' => 'Clinic notice',

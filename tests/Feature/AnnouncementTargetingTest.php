@@ -7,6 +7,8 @@ use App\Models\AnnouncementRecipient;
 use App\Models\AnnouncementSmsDelivery;
 use App\Models\HealthVisit;
 use App\Models\Household;
+use App\Models\Immunization;
+use App\Models\MaternalCare;
 use App\Models\Resident;
 use App\Models\SeniorCitizen;
 use App\Models\User;
@@ -91,43 +93,82 @@ class AnnouncementTargetingTest extends TestCase
         $this->assertNotContains($sixYearOld->id, $qualifyingIds);
     }
 
-    public function test_pregnant_target_requires_a_prenatal_health_visit(): void
+    public function test_maternal_care_target_uses_maternal_care_records_instead_of_health_visits(): void
     {
         $admin = $this->createAdmin();
         $pregnantResident = $this->createResident(
-            'Pregnant',
+            'Maternal Pregnant',
             now()->subYears(24)->toDateString()
         );
-        HealthVisit::create([
+        MaternalCare::create([
             'resident_id' => $pregnantResident->id,
+            'pregnancy_status' => 'Pregnant',
+        ]);
+
+        $completedResident = $this->createResident(
+            'Maternal Completed',
+            now()->subYears(25)->toDateString()
+        );
+        MaternalCare::create([
+            'resident_id' => $completedResident->id,
+            'pregnancy_status' => 'Completed',
+        ]);
+
+        $prenatalOnlyResident = $this->createResident(
+            'Prenatal Only',
+            now()->subYears(26)->toDateString()
+        );
+        HealthVisit::create([
+            'resident_id' => $prenatalOnlyResident->id,
             'visit_type' => 'Prenatal',
             'visit_date' => now(),
         ]);
 
-        $deliveredResident = $this->createResident(
-            'Delivered',
-            now()->subYears(25)->toDateString()
+        $postnatalOnlyResident = $this->createResident(
+            'Postnatal Only',
+            now()->subYears(27)->toDateString()
         );
         HealthVisit::create([
-            'resident_id' => $deliveredResident->id,
+            'resident_id' => $postnatalOnlyResident->id,
             'visit_type' => 'Postnatal',
             'visit_date' => now(),
         ]);
 
         $response = $this->actingAs($admin)->postJson(
             route('announcements.preview'),
-            ['title' => 'Prenatal visit', 'message' => 'Contact the clinic.', 'target_type' => 'pregnant', 'priority' => 'Normal']
+            ['title' => 'Maternal care', 'message' => 'Contact the clinic.', 'target_type' => 'maternal_care', 'priority' => 'Normal']
+        );
+
+        $response->assertOk()->assertJsonPath('qualifying_residents', 2);
+        $qualifyingIds = collect($response->json('residents'))->pluck('id')->all();
+        sort($qualifyingIds);
+
+        $expectedIds = [$pregnantResident->id, $completedResident->id];
+        sort($expectedIds);
+
+        $this->assertSame($expectedIds, $qualifyingIds);
+    }
+
+    public function test_immunization_target_uses_residents_with_immunization_records(): void
+    {
+        $admin = $this->createAdmin();
+        $immunizedResident = $this->createResident('Immunized', '1990-01-01');
+        Immunization::create([
+            'resident_id' => $immunizedResident->id,
+            'vaccine_name' => 'BCG',
+            'date_administered' => today()->toDateString(),
+        ]);
+        $this->createResident('Not Immunized', '1991-01-01');
+
+        $response = $this->actingAs($admin)->postJson(
+            route('announcements.preview'),
+            ['title' => 'Immunization', 'message' => 'Contact the clinic.', 'target_type' => 'immunization', 'priority' => 'Normal']
         );
 
         $response
             ->assertOk()
             ->assertJsonPath('qualifying_residents', 1)
-            ->assertJsonPath('households.0.qualifying_members.0.id', $pregnantResident->id);
-
-        $this->actingAs($admin)->postJson(route('announcements.preview'), ['target_type' => 'postnatal'])
-            ->assertOk()
-            ->assertJsonPath('qualifying_residents', 1)
-            ->assertJsonPath('households.0.qualifying_members.0.id', $deliveredResident->id);
+            ->assertJsonPath('residents.0.id', $immunizedResident->id);
     }
 
     public function test_specific_target_persists_only_the_selected_resident_without_household_head_sms(): void
@@ -138,6 +179,7 @@ class AnnouncementTargetingTest extends TestCase
             'services.unisms.enabled' => true,
             'services.unisms.secret_key' => 'test-secret',
             'services.unisms.sender_id' => 'TEST',
+            'queue.default' => 'database',
         ]);
 
         $admin = $this->createAdmin();
@@ -278,59 +320,114 @@ class AnnouncementTargetingTest extends TestCase
             ->assertUnprocessable();
     }
 
-    public function test_pregnant_residents_with_duplicate_phone_get_one_direct_sms(): void
+    public function test_maternal_care_residents_with_duplicate_phone_get_one_direct_sms(): void
     {
         Http::preventStrayRequests();
         Notification::fake();
 
         $admin = $this->createAdmin();
-        $first = $this->createResident('Pregnant One', '1990-01-01', [
+        $first = $this->createResident('Maternal One', '1990-01-01', [
             'contact_number' => '09171234567',
         ]);
-        $second = $this->createResident('Pregnant Two', '1991-01-01', [
+        $second = $this->createResident('Maternal Two', '1991-01-01', [
             'contact_number' => '+639171234567',
         ]);
-        HealthVisit::create([
+        MaternalCare::create([
             'resident_id' => $first->id,
-            'visit_type' => 'Prenatal',
-            'visit_date' => now(),
+            'pregnancy_status' => 'Pregnant',
         ]);
-        HealthVisit::create([
+        MaternalCare::create([
             'resident_id' => $second->id,
-            'visit_type' => 'Prenatal',
-            'visit_date' => now(),
+            'pregnancy_status' => 'Pregnant',
         ]);
 
         $this->actingAs($admin)
             ->postJson(route('announcements.preview'), [
-                'target_type' => 'pregnant',
+                'target_type' => 'maternal_care',
             ])
             ->assertOk()
             ->assertJsonPath('sms_recipients', 1);
     }
 
-    public function test_postnatal_preview_matches_the_published_recipients(): void
+    public function test_maternal_care_preview_matches_the_published_recipients(): void
     {
         Http::preventStrayRequests();
         Notification::fake();
         $admin = $this->createAdmin();
-        $resident = $this->createResident('Postnatal', '1990-01-01');
-        HealthVisit::create(['resident_id' => $resident->id, 'visit_type' => 'Postnatal', 'visit_date' => now()]);
+        $resident = $this->createResident('Maternal', '1990-01-01');
+        MaternalCare::create([
+            'resident_id' => $resident->id,
+            'pregnancy_status' => 'Delivered',
+        ]);
 
-        $preview = $this->actingAs($admin)->postJson(route('announcements.preview'), ['target_type' => 'postnatal'])
+        $preview = $this->actingAs($admin)->postJson(route('announcements.preview'), ['target_type' => 'maternal_care'])
             ->assertOk()->assertJsonPath('qualifying_residents', 1)->assertJsonPath('sms_recipients', 1);
         $this->post(route('announcements.store'), [
-            'title' => 'Postnatal follow-up',
+            'title' => 'Maternal care follow-up',
             'message' => 'Please visit the clinic.',
-            'target_type' => 'postnatal',
+            'target_type' => 'maternal_care',
             'priority' => 'Normal',
             'preview_hash' => $preview->json('preview_hash'),
-        ])->assertSessionHasNoErrors();
+        ])->assertRedirect()->assertSessionHasNoErrors();
 
-        $announcement = Announcement::query()->where('target_type', 'postnatal')->firstOrFail();
+        $announcement = Announcement::query()->where('target_type', 'maternal_care')->firstOrFail();
         $this->assertSame([$resident->id], $announcement->recipients()->pluck('resident_id')->all());
         $this->assertSame($preview->json('recipients.0.contact_number'), $announcement->smsDeliveries()->sole()->contact_number);
         Http::assertNothingSent();
+    }
+
+    public function test_immunization_preview_matches_the_published_recipients(): void
+    {
+        Http::preventStrayRequests();
+        Notification::fake();
+        $admin = $this->createAdmin();
+        $resident = $this->createResident('Immunized', '1990-01-01');
+        Immunization::create([
+            'resident_id' => $resident->id,
+            'vaccine_name' => 'BCG',
+            'date_administered' => today()->toDateString(),
+        ]);
+
+        $preview = $this->actingAs($admin)
+            ->postJson(route('announcements.preview'), ['target_type' => 'immunization'])
+            ->assertOk()
+            ->assertJsonPath('qualifying_residents', 1)
+            ->assertJsonPath('sms_recipients', 1);
+
+        $this->post(route('announcements.store'), [
+            'title' => 'Immunization follow-up',
+            'message' => 'Please visit the clinic.',
+            'target_type' => 'immunization',
+            'priority' => 'Normal',
+            'preview_hash' => $preview->json('preview_hash'),
+        ])->assertRedirect()->assertSessionHasNoErrors();
+
+        $announcement = Announcement::query()->where('target_type', 'immunization')->firstOrFail();
+        $this->assertSame([$resident->id], $announcement->recipients()->pluck('resident_id')->all());
+        $this->assertSame($preview->json('recipients.0.contact_number'), $announcement->smsDeliveries()->sole()->contact_number);
+        Http::assertNothingSent();
+    }
+
+    public function test_pregnant_and_postnatal_targets_are_rejected(): void
+    {
+        $admin = $this->createAdmin();
+
+        foreach (['pregnant', 'postnatal'] as $targetType) {
+            $this->actingAs($admin)
+                ->postJson(route('announcements.preview'), ['target_type' => $targetType])
+                ->assertUnprocessable();
+
+            $this->actingAs($admin)
+                ->post(route('announcements.store'), [
+                    'title' => 'Clinic notice',
+                    'message' => 'Please visit the clinic.',
+                    'target_type' => $targetType,
+                    'priority' => 'Normal',
+                ])
+                ->assertSessionHasErrors('target_type');
+        }
+
+        $this->assertDatabaseCount('announcements', 0);
     }
 
     public function test_general_preview_includes_residents_without_households_and_deduplicates_numbers(): void
@@ -444,7 +541,11 @@ class AnnouncementTargetingTest extends TestCase
             ->assertOk()
             ->assertSee('id="residentSearch"', false)
             ->assertSee('data-resident-id="'.$resident->id.'"', false)
-            ->assertSee('Resident #'.$resident->id);
+            ->assertSee('Resident #'.$resident->id)
+            ->assertSee('value="maternal_care"', false)
+            ->assertSee('value="immunization"', false)
+            ->assertDontSee('value="pregnant"', false)
+            ->assertDontSee('value="postnatal"', false);
     }
 
     public function test_index_renders_live_sms_credits_from_unisms(): void

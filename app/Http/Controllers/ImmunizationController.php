@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Immunization;
 use App\Models\Resident;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -49,7 +50,7 @@ class ImmunizationController extends Controller
      */
     public function create(): View
     {
-        $residents = Resident::query()
+        $residents = $this->eligibleResidents()
             ->orderBy('last_name')
             ->orderBy('first_name')
             ->get();
@@ -142,7 +143,12 @@ class ImmunizationController extends Controller
                 'integer',
                 $immunization
                     ? Rule::in([(string) $immunization->resident_id])
-                    : 'exists:residents,id',
+                    : Rule::exists('residents', 'id')
+                        ->where(function ($query) {
+                            $query
+                                ->whereDate('birth_date', '>=', today()->subYear()->toDateString())
+                                ->whereDate('birth_date', '<=', today()->subWeeks(6)->toDateString());
+                        }),
             ],
 
             'vaccine_name' => [
@@ -199,5 +205,12 @@ class ImmunizationController extends Controller
                 'max:5000',
             ],
         ]);
+    }
+
+    private function eligibleResidents(): Builder
+    {
+        return Resident::query()
+            ->whereDate('birth_date', '>=', today()->subYear()->toDateString())
+            ->whereDate('birth_date', '<=', today()->subWeeks(6)->toDateString());
     }
 }

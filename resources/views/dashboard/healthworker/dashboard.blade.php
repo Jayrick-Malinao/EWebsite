@@ -300,47 +300,6 @@
 
                     <div class="grid grid-cols-2 gap-3 p-5">
 
-
-                        {{-- Add Resident --}}
-                        <a
-                            href="{{ route('residents.create') }}"
-                            class="group rounded-xl border border-slate-200 p-4 transition hover:border-emerald-200 hover:bg-emerald-50"
-                        >
-                            <div class="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
-
-                                <svg
-                                    class="h-5 w-5"
-                                    viewBox="0 0 24 24"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    stroke-width="1.8"
-                                >
-                                    <circle
-                                        cx="9"
-                                        cy="8"
-                                        r="3"
-                                    />
-
-                                    <path
-                                        stroke-linecap="round"
-                                        d="M3 20c0-3.3 2.7-6 6-6"
-                                    />
-
-                                    <path
-                                        stroke-linecap="round"
-                                        d="M18 13v7M14.5 16.5h7"
-                                    />
-                                </svg>
-
-                            </div>
-
-                            <p class="mt-3 text-xs font-bold text-slate-700 group-hover:text-emerald-700">
-                                Add Resident
-                            </p>
-
-                        </a>
-
-
                         {{-- Health Visit --}}
                         <a
                             href="{{ route('health-visits.create') }}"
@@ -407,6 +366,38 @@
 
                             <p class="mt-3 text-xs font-bold text-slate-700 group-hover:text-emerald-700">
                                 Immunization
+                            </p>
+
+                        </a>
+
+
+                        {{-- Maternal Care --}}
+                        <a
+                            href="{{ route('maternal-care.index') }}"
+                            class="group rounded-xl border border-slate-200 p-4 transition hover:border-emerald-200 hover:bg-emerald-50"
+                        >
+                            <div class="flex h-10 w-10 items-center justify-center rounded-lg bg-pink-100 text-pink-600">
+
+                                <svg
+                                    class="h-5 w-5"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    stroke-width="1.8"
+                                >
+                                    <circle cx="12" cy="8" r="3" />
+
+                                    <path
+                                        stroke-linecap="round"
+                                        stroke-linejoin="round"
+                                        d="M5 21c1-4.3 3.3-6.5 7-6.5s6 2.2 7 6.5"
+                                    />
+                                </svg>
+
+                            </div>
+
+                            <p class="mt-3 text-xs font-bold text-slate-700 group-hover:text-emerald-700">
+                                Maternal Care
                             </p>
 
                         </a>

@@ -366,7 +366,7 @@
                             </h3>
 
                             <p class="mt-0.5 text-xs text-[#6D817A]">
-                                Select the resident associated with this immunization record.
+                                Select a resident who is 6 weeks to 1 year old.
                             </p>
 
                         </div>

@@ -1601,49 +1601,6 @@
 
                 <div class="clay-quick-grid">
 
-                    {{-- Add Resident --}}
-                    <a
-                        href="{{ route('residents.create') }}"
-                        class="clay-quick-action"
-                    >
-
-                        <span class="clay-quick-icon clay-quick-icon--green">
-
-                            <svg
-                                fill="none"
-                                stroke="currentColor"
-                                stroke-width="1.8"
-                                viewBox="0 0 24 24"
-                                aria-hidden="true"
-                            >
-                                <path
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                    d="M15 19a4 4 0 00-8 0"
-                                />
-
-                                <circle
-                                    cx="11"
-                                    cy="7"
-                                    r="4"
-                                />
-
-                                <path
-                                    stroke-linecap="round"
-                                    stroke-linejoin="round"
-                                    d="M19 8v6M16 11h6"
-                                />
-                            </svg>
-
-                        </span>
-
-                        <span class="clay-quick-label">
-                            Add Resident
-                        </span>
-
-                    </a>
-
-
                     {{-- Record Visit --}}
                     <a
                         href="{{ route('health-visits.create') }}"
@@ -1670,6 +1627,39 @@
 
                         <span class="clay-quick-label">
                             Record Visit
+                        </span>
+
+                    </a>
+
+
+                    {{-- Maternal Care --}}
+                    <a
+                        href="{{ route('maternal-care.index') }}"
+                        class="clay-quick-action"
+                    >
+
+                        <span class="clay-quick-icon clay-quick-icon--green">
+
+                            <svg
+                                fill="none"
+                                stroke="currentColor"
+                                stroke-width="1.8"
+                                viewBox="0 0 24 24"
+                                aria-hidden="true"
+                            >
+                                <circle cx="12" cy="8" r="3" />
+
+                                <path
+                                    stroke-linecap="round"
+                                    stroke-linejoin="round"
+                                    d="M5 21c1-4.3 3.3-6.5 7-6.5s6 2.2 7 6.5"
+                                />
+                            </svg>
+
+                        </span>
+
+                        <span class="clay-quick-label">
+                            Maternal Care
                         </span>
 
                     </a>
